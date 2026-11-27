@@ -439,14 +439,6 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     }
     .folder-items > .item + .item { border-top: 1px solid var(--border); }
     .folder-items > .item.expanded { background: color-mix(in srgb, var(--folder-bg) 55%, transparent); }
-    #listContainer > .item {
-      background: var(--card);
-      border-left: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
-    }
-    #listContainer > .item:first-child { border-top: 1px solid var(--border); border-radius: var(--r-md) var(--r-md) 0 0; }
-    #listContainer > .item:last-child { border-radius: 0 0 var(--r-md) var(--r-md); }
-    #listContainer > .item:only-child { border-radius: var(--r-md); }
-    #listContainer > .item.expanded { background: color-mix(in srgb, var(--folder-bg) 55%, transparent); }
     .item.ltr-item { direction: ltr; }
     .item.rtl-item { direction: rtl; }
     .item-main { display: flex; align-items: flex-start; gap: 12px; }
@@ -487,7 +479,6 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       background: var(--folder-bg); border-radius: 13px;
       padding: 9px 12px; font-size: 0.78rem; line-height: 1.9; color: var(--muted);
     }
-    #listContainer > .item .item-details-panel { background: var(--field); }
     .item.expanded .item-details-panel { display: block; animation: fadeUp 0.18s var(--ease); }
     .item-details-panel b { color: var(--text); }
     .item-actions { display: none; gap: 8px; margin-top: 11px; }
@@ -579,6 +570,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     .setting-row + .setting-row { border-top: 1px solid var(--border); padding-top: 13px; }
     .setting-row-info { min-width: 0; }
     .setting-row-title { font-size: 0.89rem; font-weight: 700; line-height: 1.65; }
+    .setting-row-desc { display: block; font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 3px; line-height: 1.6; }
     .seg-group {
       display: flex; gap: 3px; padding: 3px;
       background: var(--folder-bg); border-radius: 14px;
@@ -642,16 +634,13 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     .history-date-range.open { display: grid; }
     .history-date-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 0.72rem; font-weight: 750; color: var(--muted); }
     .history-date-field input { height: 44px; font-size: 15px; }
-    .history-toolbar-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--muted); }
+    .history-toolbar-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.75rem; color: var(--muted); }
     .history-reset-btn {
       height: 33px; padding: 0 12px; border-radius: 999px;
       background: var(--folder-bg); font-size: 0.75rem; font-weight: 750; color: var(--muted);
     }
     .history-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-    #historyModal.page-view .history-list {
-      max-height: calc(100dvh - 430px); overflow-y: auto;
-      padding: 2px 2px 10px; border-radius: 18px;
-    }
+    #historyModal.page-view .history-list { max-height: none; overflow-y: visible; padding: 2px 2px 10px; }
     .history-card {
       background: var(--card); border: 1px solid var(--border);
       border-radius: var(--r-md); box-shadow: var(--shadow);
@@ -670,6 +659,36 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     .history-time { font-size: 0.71rem; font-weight: 700; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .history-title { font-size: 0.91rem; font-weight: 750; line-height: 1.55; word-break: break-word; }
     .history-meta { font-size: 0.77rem; color: var(--muted); margin-top: 3px; line-height: 1.85; }
+
+    /* ---------- Archive ---------- */
+    #archiveModal.page-view .history-list { max-height: none; overflow-y: visible; padding: 2px 2px 10px; }
+    .archive-summary { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center; justify-content: center; margin-bottom: 10px; padding: 2px 4px; font-size: 0.78rem; color: var(--muted); font-weight: 650; }
+    .archive-summary b { color: var(--text); font-weight: 800; }
+    .archive-entry-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .archive-entry-top .history-title { flex: 1 1 auto; min-width: 0; }
+    .archive-toolbar { display: flex; gap: 8px; align-items: center; }
+    .archive-toolbar .archive-search-field { flex: 1 1 0; min-width: 0; }
+    .archive-toolbar .archive-search-field span { display: none; }
+    .archive-filter-toggle { position: relative; flex: 0 0 auto; height: 40px; padding: 0 14px; border-radius: 999px; background: var(--folder-bg); color: var(--text); font-size: 0.8rem; font-weight: 750; border: 1px solid transparent; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+    .archive-filter-toggle.active { background: var(--chip-active-bg); color: var(--chip-active-text); }
+    .archive-filter-toggle.has-filters { border-color: var(--chip-active-bg); }
+    .arch-filter-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 0.65rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+    .arch-filter-badge[hidden] { display: none; }
+    #archiveFilterBody { display: flex; flex-direction: column; gap: 10px; }
+    #archiveFilterBody[hidden] { display: none; }
+    #historyFilterBody { display: flex; flex-direction: column; gap: 10px; }
+    #historyFilterBody[hidden] { display: none; }
+    .archive-scope-row { display: flex; gap: 8px; margin-bottom: 10px; }
+    .archive-scope-row .sort-chip { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.78rem; }
+    .archive-chip-group { display: flex; flex-direction: column; gap: 6px; }
+    .archive-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .archive-chips .sort-chip { flex: 0 0 auto; height: 32px; padding: 0 12px; font-size: 0.78rem; }
+    .archive-month { font-size: 0.85rem; font-weight: 850; margin: 16px 2px 8px; color: var(--muted); }
+    .archive-footer-actions { display: flex; gap: 8px; }
+    .history-reset-btn.danger { background: color-mix(in srgb, var(--danger) 10%, transparent); color: var(--danger); }
+    .archive-sec-title { font-size: 0.9rem; font-weight: 850; margin: 6px 2px 8px; }
+    .archive-entry-actions { display: flex; gap: 8px; margin-top: 9px; }
+    .archive-entry-actions .mini-btn { height: 34px; padding: 0 12px; font-size: 0.8rem; border-radius: 10px; }
 
     /* ---------- Catalog / price bank: one grouped card ---------- */
     .catalog-list {
@@ -763,6 +782,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     #tabShopping.active .nav-item-icon svg { animation: iconCart 0.55s var(--ease); }
     #tabTasks.active .nav-item-icon svg { animation: iconPop 0.45s var(--ease); }
     #btnOpenHistory.active .nav-item-icon svg { animation: iconSpinBack 0.6s var(--ease); }
+    #btnOpenArchive.active .nav-item-icon svg { animation: iconSpinBack 0.6s var(--ease); }
     #btnOpenSettings .nav-item-icon svg { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; }
     #btnOpenSettings .nav-item-icon svg circle { fill: var(--tab-bg); }
     #btnOpenSettings.active .nav-item-icon svg { animation: iconSlide 0.5s var(--ease); }
@@ -781,7 +801,6 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       .compose-column { position: sticky; top: calc(14px + env(safe-area-inset-top, 0px)); }
       .modal-backdrop.page-view { padding-inline: 24px; }
       .modal-backdrop.page-view .modal { max-width: 880px; }
-      #historyModal.page-view .history-list { max-height: calc(100dvh - 400px); }
       .top-nav { width: min(calc(100vw - 24px), 640px); }
     }
 
@@ -799,6 +818,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       </div>
       <div class="nav-actions">
         <button type="button" class="nav-btn" id="btnOpenHistory" data-act="open-history" title="\u062A\u0627\u0631\u06CC\u062E\u0686\u0647 / History"><span class="nav-item-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 1-9.1 5.8L1 6h5v5L4.6 9.6A7.5 7.5 0 1 0 12 4.5V2Z"/><circle class="nav-icon-cutout" cx="12" cy="12" r="6.8"/><path d="M11 7h2v5.1l3.1 1.8-1 1.7-4.1-2.4V7Z"/></svg></span><span class="nav-item-label" id="lblNavHistory">\u062A\u0627\u0631\u06CC\u062E\u0686\u0647</span></button>
+        <button type="button" class="nav-btn" id="btnOpenArchive" data-act="open-archive" title="آرشیو / Archive"><span class="nav-item-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18l-1.6 18H4.6L3 3Zm4 4v2h10V7H7Zm0 5v2h7v-2H7Z"/></svg></span><span class="nav-item-label" id="lblNavArchive">آرشیو</span></button>
         <button type="button" class="nav-btn" id="btnOpenSettings" data-act="open-settings" title="\u062A\u0646\u0638\u06CC\u0645\u0627\u062A / Settings"><span class="nav-item-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.2h8.2M18.4 7.2H20M4 12h2.6M12.8 12H20M4 16.8h10.6M18.8 16.8H20"/><circle cx="15.2" cy="7.2" r="2.4"/><circle cx="9.6" cy="12" r="2.4"/><circle cx="15.8" cy="16.8" r="2.4"/></svg></span><span class="nav-item-label" id="lblNavSettings">\u062A\u0646\u0638\u06CC\u0645\u0627\u062A</span></button>
       </div>
     </div>
@@ -861,54 +881,89 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       </div>
       <div class="history-toolbar">
         <div class="history-filter-card">
-          <label class="history-filter-field full">
-            <span id="lblHistorySearch">\u062C\u0633\u062A\u200C\u0648\u062C\u0648</span>
-            <input type="search" id="historySearch" maxlength="100" autocomplete="off" placeholder="\u{1F50D} \u0645\u062D\u0635\u0648\u0644\u060C \u067E\u0648\u0634\u0647 \u06CC\u0627 \u0647\u0645\u06A9\u0627\u0631" />
-          </label>
-          <div class="history-filter-grid">
-            <label class="history-filter-field">
-              <span id="lblHistoryRange">\u0628\u0627\u0632\u0647 \u062A\u0627\u0631\u06CC\u062E</span>
-              <select id="historyRange">
-                <option value="all">\u0647\u0645\u0647 \u062A\u0627\u0631\u06CC\u062E\u200C\u0647\u0627</option>
-                <option value="today">\u0627\u0645\u0631\u0648\u0632</option>
-                <option value="7d">\u06F7 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631</option>
-                <option value="30d">\u06F3\u06F0 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631</option>
-                <option value="custom">\u0628\u0627\u0632\u0647 \u062F\u0644\u062E\u0648\u0627\u0647</option>
-              </select>
+          <div class="archive-toolbar">
+            <label class="history-filter-field archive-search-field">
+              <span id="lblHistorySearch">جستجو</span>
+              <input type="search" id="historySearch" maxlength="100" autocomplete="off" placeholder="🔍 محصول، پوشه یا همکار" />
             </label>
-            <label class="history-filter-field">
-              <span id="lblHistoryScope">\u0646\u0648\u0639 \u0641\u0647\u0631\u0633\u062A</span>
-              <select id="historyScope">
-                <option value="all">\u0647\u0645\u0647 \u0641\u0647\u0631\u0633\u062A\u200C\u0647\u0627</option>
-                <option value="shopping">\u{1F6D2} \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F</option>
-                <option value="tasks">\u{1F4CB} \u06A9\u0627\u0631\u0647\u0627</option>
-              </select>
-            </label>
-            <label class="history-filter-field full">
-              <span id="lblHistoryType">\u0646\u0648\u0639 \u0631\u0648\u06CC\u062F\u0627\u062F</span>
-              <select id="historyType">
-                <option value="all">\u0647\u0645\u0647 \u0631\u0648\u06CC\u062F\u0627\u062F\u0647\u0627</option>
-                <option value="bought">\u{1F7E2} \u062E\u0631\u06CC\u062F</option>
-                <option value="unbought">\u{1F534} \u0646\u0627\u062A\u0645\u0627\u0645</option>
-                <option value="completed">\u2705 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F</option>
-                <option value="reopened">\u21A9 \u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u0646\u0627\u062A\u0645\u0627\u0645</option>
-                <option value="added">\u2795 \u0627\u0641\u0632\u0648\u062F\u0647</option>
-                <option value="edited">\u270F\uFE0F \u0648\u06CC\u0631\u0627\u06CC\u0634</option>
-                <option value="deleted">\u{1F5D1} \u062D\u0630\u0641\u200C\u0634\u062F\u0647</option>
-              </select>
-            </label>
+            <button type="button" class="archive-filter-toggle" id="btnHistoryFilters" data-act="hist-toggle-filters"><span id="lblHistoryFilters">⚙️ فیلتر</span><span class="arch-filter-badge" id="historyFilterBadge" hidden></span></button>
           </div>
-          <div class="history-date-range" id="historyDateRange">
-            <label class="history-date-field"><span id="lblHistoryFrom">\u0627\u0632</span><input type="date" id="historyDateFrom" /></label>
-            <label class="history-date-field"><span id="lblHistoryTo">\u062A\u0627</span><input type="date" id="historyDateTo" /></label>
-          </div>
-          <div class="history-toolbar-footer">
-            <span id="historyResultCount"></span>
-            <button type="button" class="history-reset-btn" id="btnResetHistoryFilters" data-act="hist-reset">\u067E\u0627\u06A9 \u06A9\u0631\u062F\u0646 \u0641\u06CC\u0644\u062A\u0631\u0647\u0627</button>
+          <div id="historyFilterBody" hidden>
+            <div class="archive-chip-group">
+              <span class="history-filter-label" id="lblHistoryRange">بازه تاریخ</span>
+              <div class="archive-chips" id="historyRangeChips"></div>
+            </div>
+            <div class="archive-chip-group">
+              <span class="history-filter-label" id="lblHistoryScope">نوع فهرست</span>
+              <div class="archive-chips" id="historyScopeChips"></div>
+            </div>
+            <div class="archive-chip-group">
+              <span class="history-filter-label" id="lblHistoryType">نوع رویداد</span>
+              <div class="archive-chips" id="historyTypeChips"></div>
+            </div>
+            <div class="history-date-range" id="historyDateRange">
+              <label class="history-date-field"><span id="lblHistoryFrom">از</span><input type="date" id="historyDateFrom" /></label>
+              <label class="history-date-field"><span id="lblHistoryTo">تا</span><input type="date" id="historyDateTo" /></label>
+            </div>
+            <div class="history-toolbar-footer">
+              <span id="historyResultCount"></span>
+              <button type="button" class="history-reset-btn" id="btnResetHistoryFilters" data-act="hist-reset">پاک کردن فیلترها</button>
+            </div>
           </div>
         </div>
       </div>
       <div class="history-list" id="historyListContainer"></div>
+    </div>
+  </div>
+
+  <!-- My Archive Modal -->
+  <div class="modal-backdrop" id="archiveModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="lblArchiveModalTitle">🗄️ آرشیو من</span>
+        <button type="button" class="close-btn" data-act="close-archive">✕</button>
+      </div>
+      <div class="archive-summary" id="archiveSummary"></div>
+      <div class="archive-scope-row" id="archiveScopeRow">
+        <button type="button" class="sort-chip active" data-act="arch-scope" data-val="all" id="archScopeAll">همه</button>
+        <button type="button" class="sort-chip" data-act="arch-scope" data-val="purchases" id="archScopePurchases">🛒 خریدها</button>
+        <button type="button" class="sort-chip" data-act="arch-scope" data-val="tasks" id="archScopeTasks">✅ کارهای انجام‌شده</button>
+      </div>
+      <div class="history-filter-card">
+        <div class="archive-toolbar">
+          <label class="history-filter-field archive-search-field">
+            <span id="lblArchiveSearch">جستجو</span>
+            <input type="search" id="archiveSearch" maxlength="100" autocomplete="off" placeholder="🔍 نام محصول یا کار…" />
+          </label>
+          <button type="button" class="archive-filter-toggle" id="btnArchiveFilters" data-act="arch-toggle-filters"><span id="lblArchiveFilters">⚙️ فیلتر</span><span class="arch-filter-badge" id="archiveFilterBadge" hidden></span></button>
+        </div>
+        <div id="archiveFilterBody" hidden>
+        <div class="archive-chip-group">
+          <span class="history-filter-label" id="lblArchiveDate">بازه تاریخ</span>
+          <div class="archive-chips" id="archivePresetChips"></div>
+        </div>
+        <div class="archive-chip-group">
+          <span class="history-filter-label" id="lblArchiveSort">مرتب‌سازی</span>
+          <div class="archive-chips" id="archiveSortChips"></div>
+        </div>
+        <div class="archive-chip-group" id="archiveCatField">
+          <span class="history-filter-label" id="lblArchiveCat">دسته‌بندی خرید</span>
+          <div class="archive-chips" id="archiveCategoryChips"></div>
+        </div>
+        <div class="history-date-range" id="archiveDateRange">
+          <label class="history-date-field"><span id="lblArchiveFrom">از</span><input type="date" id="archiveDateFrom" /></label>
+          <label class="history-date-field"><span id="lblArchiveTo">تا</span><input type="date" id="archiveDateTo" /></label>
+        </div>
+        <div class="history-toolbar-footer">
+          <span id="archiveResultCount"></span>
+          <div class="archive-footer-actions">
+            <button type="button" class="history-reset-btn" id="btnResetArchiveFilters" data-act="arch-reset">پاک کردن فیلترها</button>
+            <button type="button" class="history-reset-btn danger" id="btnClearArchive" data-act="clear-archive">🧹 پاکسازی آرشیو</button>
+          </div>
+        </div>
+        </div>
+      </div>
+      <div class="history-list" id="archiveListContainer"></div>
     </div>
   </div>
 
@@ -1072,6 +1127,20 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         </div>
       </div>
 
+      <div class="settings-card" id="settingsAutoArchiveCard" style="display:none;">
+        <div class="settings-card-header" id="hdrAutoArchive">\u{1F5C4}\ufe0f \u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631</div>
+        <div class="setting-row">
+          <div class="setting-row-info">
+            <span class="setting-row-title" id="lblAutoArchiveTitle">\u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0642\u062f\u06cc\u0645\u06cc</span>
+            <span class="setting-row-desc" id="lblAutoArchiveDesc">\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0639\u062f \u0627\u0632 \u06f3\u06f0 \u0631\u0648\u0632 \u0628\u0647\u200c\u0635\u0648\u0631\u062a \u062e\u0648\u062f\u06a9\u0627\u0631 \u0628\u0647 \u0622\u0631\u0634\u06cc\u0648 \u0645\u06cc\u200c\u0631\u0648\u0646\u062f. (\u067e\u06cc\u0634\u200c\u0641\u0631\u0636: \u062e\u0627\u0645\u0648\u0634)</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="chkAutoArchiveOld">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
       <div class="settings-card" id="ownerSettingsCard" style="display:none;">
         <div class="settings-card-header" id="hdrOwnerSection">\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646</div>
 
@@ -1228,7 +1297,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     const STRINGS = {
       fa: {
         shop: "\u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F", tasks: "\u06A9\u0627\u0631\u0647\u0627",
-        navShop: "\u062E\u0631\u06CC\u062F", navTasks: "\u06A9\u0627\u0631\u0647\u0627", navPrices: "\u0642\u06CC\u0645\u062A", navHistory: "\u062A\u0627\u0631\u06CC\u062E\u0686\u0647", navBot: "\u0631\u0628\u0627\u062A", navSettings: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A",
+        navShop: "\u062E\u0631\u06CC\u062F", navTasks: "\u06A9\u0627\u0631\u0647\u0627", navPrices: "\u0642\u06CC\u0645\u062A", navHistory: "\u062A\u0627\u0631\u06CC\u062E\u0686\u0647", navArchive: "\u0622\u0631\u0634\u06CC\u0648", navBot: "\u0631\u0628\u0627\u062A", navSettings: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A",
         add: "\u0627\u0641\u0632\u0648\u062F\u0646", itemPh: "\u0646\u0627\u0645 \u0645\u062D\u0635\u0648\u0644", taskPh: "\u0639\u0646\u0648\u0627\u0646 \u06A9\u0627\u0631 \u0627\u0646\u062C\u0627\u0645\u06CC",
         countPh: "\u0645\u0642\u062F\u0627\u0631 (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", priceAutoPh: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", priceManualPh: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)",
         qtyPh: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", allCats: "\u0647\u0645\u0647 \u067E\u0648\u0634\u0647\u200C\u0647\u0627",
@@ -1252,7 +1321,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         hdrListAndPrice: "\u{1F3F7} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0642\u06CC\u0645\u062A\u060C \u0648\u0627\u062D\u062F\u0647\u0627 \u0648 \u0686\u06CC\u0646\u0634",
         hdrQtySection: "\u{1F522} \u0646\u0645\u0627\u06CC\u0634 \u062A\u0639\u062F\u0627\u062F \u0648 \u0648\u0627\u062D\u062F",
         useCatTitle: "\u0628\u0627\u0646\u06A9 \u0642\u06CC\u0645\u062A \u0648 \u0645\u062D\u0627\u0633\u0628\u0647 \u0628\u0648\u062F\u062C\u0647",
-        showUnitsTitle: "\u0646\u0645\u0627\u06CC\u0634 \u062A\u06AF \u0645\u0642\u062F\u0627\u0631 \u0648 \u0648\u0627\u062D\u062F (\u0645\u062B\u0644 \u06F1 \u06A9\u06CC\u0644\u0648 / \u06F1 \u0639\u062F\u062F)",
+        showUnitsTitle: "\u0646\u0645\u0627\u06CC\u0634 \u062A\u06AF \u0645\u0642\u062F\u0627\u0631 \u0648 \u0648\u0627\u062D\u062F (\u0645\u062B\u0644 \u06F1 \u06A9\u06CC\u0644\u0648 / \u06F1 \u0639\u062F\u062F)", hdrAutoArchive: "\u{1F5C4}\ufe0f \u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631", autoArchiveTitle: "\u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0642\u062f\u06cc\u0645\u06cc", autoArchiveDesc: "\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0639\u062f \u0627\u0632 \u06f3\u06f0 \u0631\u0648\u0632 \u0628\u0647\u200c\u0635\u0648\u0631\u062a \u062e\u0648\u062f\u06a9\u0627\u0631 \u0628\u0647 \u0622\u0631\u0634\u06cc\u0648 \u0645\u06cc\u200c\u0631\u0648\u0646\u062f. (\u067e\u06cc\u0634\u200c\u0641\u0631\u0636: \u062e\u0627\u0645\u0648\u0634)",
         currTitle: "\u0648\u0627\u062D\u062F \u067E\u0648\u0644 (Currency)",
         hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646",
         chatBtnsTitle: "\u062F\u06A9\u0645\u0647\u200C\u0647\u0627\u06CC \u0634\u06CC\u0634\u0647\u200C\u0627\u06CC \u062F\u0631 \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645",
@@ -1273,15 +1342,16 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         histModalTitle: "\u{1F4DC} \u0628\u0627\u0646\u06A9 \u062A\u0627\u0631\u06CC\u062E\u0686\u0647 \u0648 \u0641\u0639\u0627\u0644\u06CC\u062A\u200C\u0647\u0627",
         histAll: "\u0647\u0645\u0647", histBought: "\u{1F7E2} \u062E\u0631\u06CC\u062F\u0647", histUnbought: "\u{1F534} \u0646\u0627\u062A\u0645\u0627\u0645", histCompleted: "\u2705 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F", histReopened: "\u21A9 \u0628\u0627\u0632\u06AF\u0634\u062A \u0628\u0647 \u0646\u0627\u062A\u0645\u0627\u0645", histDeleted: "\u{1F5D1} \u062D\u0630\u0641\u200C\u0634\u062F\u0647", histAdded: "\u2795 \u0627\u0641\u0632\u0648\u062F\u0647", histEdited: "\u270F\uFE0F \u0648\u06CC\u0631\u0627\u06CC\u0634",
         histSearchLabel: "\u062C\u0633\u062A\u200C\u0648\u062C\u0648", histRangeLabel: "\u0628\u0627\u0632\u0647 \u0632\u0645\u0627\u0646\u06CC", histScopeLabel: "\u0641\u0647\u0631\u0633\u062A", histTypeLabel: "\u0646\u0648\u0639 \u0631\u0648\u06CC\u062F\u0627\u062F", histTypeAll: "\u0647\u0645\u0647 \u0631\u0648\u06CC\u062F\u0627\u062F\u0647\u0627",
-        histSearchPh: "\u{1F50D} \u0645\u062D\u0635\u0648\u0644\u060C \u067E\u0648\u0634\u0647 \u06CC\u0627 \u0647\u0645\u06A9\u0627\u0631", histRangeAll: "\u0647\u0645\u0647 \u062A\u0627\u0631\u06CC\u062E\u200C\u0647\u0627", histRangeToday: "\u0627\u0645\u0631\u0648\u0632", histRange7d: "\u06F7 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631", histRange30d: "\u06F3\u06F0 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631", histRangeCustom: "\u0628\u0627\u0632\u0647 \u062F\u0644\u062E\u0648\u0627\u0647", histScopeAll: "\u0647\u0645\u0647 \u0641\u0647\u0631\u0633\u062A\u200C\u0647\u0627", histScopeShopping: "\u{1F6D2} \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F", histScopeTasks: "\u{1F4CB} \u06A9\u0627\u0631\u0647\u0627", histFrom: "\u0627\u0632", histTo: "\u062A\u0627", histReset: "\u067E\u0627\u06A9 \u06A9\u0631\u062F\u0646 \u0641\u06CC\u0644\u062A\u0631\u0647\u0627", histResults: "\u0631\u0648\u06CC\u062F\u0627\u062F",
+        histSearchPh: "\u{1F50D} \u0645\u062D\u0635\u0648\u0644\u060C \u067E\u0648\u0634\u0647 \u06CC\u0627 \u0647\u0645\u06A9\u0627\u0631", histRangeAll: "\u0647\u0645\u0647 \u062A\u0627\u0631\u06CC\u062E\u200C\u0647\u0627", histRangeToday: "\u0627\u0645\u0631\u0648\u0632", histRange7d: "\u06F7 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631", histRange30d: "\u06F3\u06F0 \u0631\u0648\u0632 \u0627\u062E\u06CC\u0631", histRangeCustom: "\u0628\u0627\u0632\u0647 \u062F\u0644\u062E\u0648\u0627\u0647", histScopeAll: "\u0647\u0645\u0647 \u0641\u0647\u0631\u0633\u062A\u200C\u0647\u0627", histScopeShopping: "\u{1F6D2} \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F", histScopeTasks: "\u{1F4CB} \u06A9\u0627\u0631\u0647\u0627", histFrom: "\u0627\u0632", histTo: "\u062A\u0627", histReset: "\u067E\u0627\u06A9 \u06A9\u0631\u062F\u0646 \u0641\u06CC\u0644\u062A\u0631\u0647\u0627", histFilters: "\u2699\ufe0f \u0641\u06cc\u0644\u062a\u0631", histResults: "\u0631\u0648\u06CC\u062F\u0627\u062F",
         histEmpty: "\u0647\u0646\u0648\u0632 \u0631\u0648\u06CC\u062F\u0627\u062F\u06CC \u062F\u0631 \u0628\u0627\u0646\u06A9 \u062A\u0627\u0631\u06CC\u062E\u0686\u0647 \u062B\u0628\u062A \u0646\u0634\u062F\u0647 \u0627\u0633\u062A.", histNoMatch: "\u0628\u0627 \u0641\u06CC\u0644\u062A\u0631\u0647\u0627\u06CC \u0641\u0639\u0644\u06CC \u0631\u0648\u06CC\u062F\u0627\u062F\u06CC \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F.",
         histClearBtn: "\u{1F9F9} \u067E\u0627\u06A9\u0633\u0627\u0632\u06CC", histClearConfirm: "\u062A\u0645\u0627\u0645 \u0631\u0648\u06CC\u062F\u0627\u062F\u0647\u0627\u06CC \u062A\u0627\u0631\u06CC\u062E\u0686\u0647 \u062D\u0630\u0641 \u0634\u0648\u0646\u062F\u061F \u0627\u06CC\u0646 \u0639\u0645\u0644 \u0628\u0631\u06AF\u0634\u062A\u200C\u067E\u0630\u06CC\u0631 \u0646\u06CC\u0633\u062A.",
-        act_added: "\u2795 \u0627\u0641\u0632\u0648\u062F\u0647 \u0634\u062F", act_bought: "\u{1F7E2} \u062E\u0631\u06CC\u062F \u0634\u062F", act_unbought: "\u{1F534} \u0646\u0627\u062A\u0645\u0627\u0645 \u0634\u062F", act_completed: "\u2705 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F", act_reopened: "\u21A9 \u0628\u0647 \u0646\u0627\u062A\u0645\u0627\u0645 \u0628\u0631\u06AF\u0634\u062A", act_deleted: "\u{1F5D1} \u062D\u0630\u0641 \u0634\u062F", act_edited: "\u270F\uFE0F \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0634\u062F",
-        boughtOn: "\u062A\u0627\u0631\u06CC\u062E \u062E\u0631\u06CC\u062F: ", notBoughtYet: "\u062F\u0631 \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F", perUnit: "\u0647\u0631 "
+        act_added: "\u2795 \u0627\u0641\u0632\u0648\u062F\u0647 \u0634\u062F", act_bought: "\u{1F7E2} \u062E\u0631\u06CC\u062F \u0634\u062F", act_unbought: "\u{1F534} \u0646\u0627\u062A\u0645\u0627\u0645 \u0634\u062F", act_completed: "\u2705 \u0627\u0646\u062C\u0627\u0645 \u0634\u062F", act_reopened: "\u21A9 \u0628\u0647 \u0646\u0627\u062A\u0645\u0627\u0645 \u0628\u0631\u06AF\u0634\u062A", act_deleted: "\u{1F5D1} \u062D\u0630\u0641 \u0634\u062F", act_edited: "\u270F\uFE0F \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0634\u062F", act_archived: "\u{1F5C4}\uFE0F \u0622\u0631\u0634\u06CC\u0648 \u0634\u062F", act_restored: "\u21A9\uFE0F \u0628\u0627\u0632\u06AF\u0631\u062F\u0627\u0646\u06CC \u0634\u062F", act_archived_deleted: "\u{1F5D1} \u0627\u0632 \u0622\u0631\u0634\u06CC\u0648 \u062D\u0630\u0641 \u0634\u062F",
+        boughtOn: "\u062A\u0627\u0631\u06CC\u062E \u062E\u0631\u06CC\u062F: ", notBoughtYet: "\u062F\u0631 \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F", perUnit: "\u0647\u0631 ",
+        archModalTitle: "\u{1F5C4}\uFE0F \u0622\u0631\u0634\u06CC\u0648 \u0645\u0646", archPurchases: "\u062E\u0631\u06CC\u062F\u0647\u0627", archTasks: "\u06A9\u0627\u0631\u0647\u0627\u06CC \u0627\u0646\u062C\u0627\u0645\u200C\u0634\u062F\u0647", archScopeTasks: "\u2705 \u06a9\u0627\u0631\u0647\u0627", archEmptyPurchases: "\u0647\u0646\u0648\u0632 \u062E\u0631\u06CC\u062F\u06CC \u0622\u0631\u0634\u06CC\u0648 \u0646\u0634\u062F\u0647.", archEmptyTasks: "\u0647\u0646\u0648\u0632 \u06A9\u0627\u0631 \u0627\u0646\u062C\u0627\u0645\u200C\u0634\u062F\u0647\u200C\u0627\u06CC \u0622\u0631\u0634\u06CC\u0648 \u0646\u0634\u062F\u0647.", archDateDone: "\u0627\u0646\u062C\u0627\u0645 \u0634\u062F\u0647 \u062F\u0631: ", archDateArchived: "\u0622\u0631\u0634\u06CC\u0648 \u0634\u062F\u0647 \u062F\u0631: ", archStatusBought: "\u{1F7E2} \u062e\u0631\u06cc\u062f \u0634\u062f\u0647", archStatusNotBought: "\u26aa \u062e\u0631\u06cc\u062f \u0646\u0634\u062f\u0647", archStatusDone: "\u2705 \u0627\u0646\u062c\u0627\u0645 \u0634\u062f\u0647", archStatusNotDone: "\u23f3 \u0627\u0646\u062c\u0627\u0645 \u0646\u0634\u062f\u0647", archRestore: "\u0628\u0627\u0632\u06AF\u0631\u062F\u0627\u0646\u06CC", archDelete: "\u062D\u0630\u0641 \u0628\u0631\u0627\u06CC \u0647\u0645\u06CC\u0634\u0647", archDeleteConfirm: "\u0627\u06CC\u0646 \u0645\u0648\u0631\u062F \u0628\u0631\u0627\u06CC \u0647\u0645\u06CC\u0634\u0647 \u0627\u0632 \u0622\u0631\u0634\u06CC\u0648 \u062D\u0630\u0641 \u0634\u0648\u062F\u061F", archAll: "\u0647\u0645\u0647", archSearchLabel: "\u062c\u0633\u062a\u062c\u0648", archSearchPh: "\u0646\u0627\u0645 \u0645\u062d\u0635\u0648\u0644 \u06cc\u0627 \u06a9\u0627\u0631\u2026", archDateLabel: "\u0628\u0627\u0632\u0647 \u062a\u0627\u0631\u06cc\u062e", archPresetAll: "\u0647\u0645\u0647 \u062a\u0627\u0631\u06cc\u062e\u200c\u0647\u0627", archPresetToday: "\u0627\u0645\u0631\u0648\u0632", archPreset7d: "\u06f7 \u0631\u0648\u0632 \u0627\u062e\u06cc\u0631", archPreset30d: "\u06f3\u06f0 \u0631\u0648\u0632 \u0627\u062e\u06cc\u0631", archPresetMonth: "\u0627\u06cc\u0646 \u0645\u0627\u0647", archPresetCustom: "\u0628\u0627\u0632\u0647 \u062f\u0644\u062e\u0648\u0627\u0647", archSortLabel: "\u0645\u0631\u062a\u0628\u200c\u0633\u0627\u0632\u06cc", archSortNew: "\u062c\u062f\u06cc\u062f\u062a\u0631\u06cc\u0646 \u0627\u0648\u0644", archSortOld: "\u0642\u062f\u06cc\u0645\u06cc\u200c\u062a\u0631\u06cc\u0646 \u0627\u0648\u0644", archSortPrice: "\u0628\u06cc\u0634\u062a\u0631\u06cc\u0646 \u0642\u06cc\u0645\u062a", archSortName: "\u0646\u0627\u0645 (\u0627\u0644\u0641\u0628\u0627)", archCatLabel: "\u062f\u0633\u062a\u0647\u200c\u0628\u0646\u062f\u06cc \u062e\u0631\u06cc\u062f", archCatAll: "\u0647\u0645\u0647 \u062f\u0633\u062a\u0647\u200c\u0647\u0627", archReset: "\u067e\u0627\u06a9 \u06a9\u0631\u062f\u0646 \u0641\u06cc\u0644\u062a\u0631\u0647\u0627", archFilters: "\u2699\ufe0f \u0641\u06cc\u0644\u062a\u0631", archResults: "\u0645\u0648\u0631\u062f", archStatPurchases: "\u062e\u0631\u06cc\u062f", archStatSpent: "\u0645\u062c\u0645\u0648\u0639 \u0647\u0632\u06cc\u0646\u0647", archStatTasks: "\u06a9\u0627\u0631 \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647", archClear: "\u067e\u0627\u06a9\u0633\u0627\u0632\u06cc \u0622\u0631\u0634\u06cc\u0648", archClearConfirmAll: "\u0647\u0645\u0647\u200c\u06cc \u0622\u0631\u0634\u06cc\u0648 (\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647) \u0628\u0631\u0627\u06cc \u0647\u0645\u06cc\u0634\u0647 \u067e\u0627\u06a9 \u0634\u0648\u062f\u061f", archClearConfirmPurchases: "\u0622\u0631\u0634\u06cc\u0648 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0628\u0631\u0627\u06cc \u0647\u0645\u06cc\u0634\u0647 \u067e\u0627\u06a9 \u0634\u0648\u062f\u061f", archClearConfirmTasks: "\u0622\u0631\u0634\u06cc\u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0631\u0627\u06cc \u0647\u0645\u06cc\u0634\u0647 \u067e\u0627\u06a9 \u0634\u0648\u062f\u061f", archEmptyFiltered: "\u0628\u0627 \u0627\u06cc\u0646 \u0641\u06cc\u0644\u062a\u0631\u0647\u0627 \u0686\u06cc\u0632\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f.",
       },
       en: {
         shop: "Shopping", tasks: "Tasks",
-        navShop: "Shop", navTasks: "Tasks", navPrices: "Prices", navHistory: "History", navBot: "Bot", navSettings: "Settings",
+        navShop: "Shop", navTasks: "Tasks", navPrices: "Prices", navHistory: "History", navArchive: "Archive", navBot: "Bot", navSettings: "Settings",
         add: "Add", itemPh: "Product name", taskPh: "Task title",
         countPh: "Quantity (optional)", priceAutoPh: "Unit Price (optional)", priceManualPh: "Unit Price (optional)",
         qtyPh: "Note / Details (optional)", allCats: "All Folders",
@@ -1305,7 +1375,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         hdrListAndPrice: "\u{1F3F7} Pricing, Units & Sorting",
         hdrQtySection: "\u{1F522} Count & Unit Display",
         useCatTitle: "Price DB & Budget Tracking",
-        showUnitsTitle: "Show Quantity & Unit Badges (e.g. 1 kg / 1 pcs)",
+        showUnitsTitle: "Show Quantity & Unit Badges (e.g. 1 kg / 1 pcs)", hdrAutoArchive: "\u{1F5C4}\ufe0f Auto-archive", autoArchiveTitle: "Auto-archive old purchases and tasks", autoArchiveDesc: "Bought items and completed tasks move to the archive automatically after 30 days. (Default: off)",
         currTitle: "Currency Unit",
         hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         chatBtnsTitle: "Inline Buttons in Telegram Chat",
@@ -1326,11 +1396,12 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         histModalTitle: "\u{1F4DC} Activity & History Bank",
         histAll: "All", histBought: "\u{1F7E2} Bought", histUnbought: "\u{1F534} Pending", histCompleted: "\u2705 Completed", histReopened: "\u21A9 Reopened", histDeleted: "\u{1F5D1} Deleted", histAdded: "\u2795 Added", histEdited: "\u270F\uFE0F Edited",
         histSearchLabel: "Search", histRangeLabel: "Date range", histScopeLabel: "List", histTypeLabel: "Activity", histTypeAll: "All activities",
-        histSearchPh: "\u{1F50D} Product, folder, or partner", histRangeAll: "All dates", histRangeToday: "Today", histRange7d: "Last 7 days", histRange30d: "Last 30 days", histRangeCustom: "Custom range", histScopeAll: "All lists", histScopeShopping: "\u{1F6D2} Shopping list", histScopeTasks: "\u{1F4CB} Tasks", histFrom: "From", histTo: "To", histReset: "Reset filters", histResults: "events",
+        histSearchPh: "\u{1F50D} Product, folder, or partner", histRangeAll: "All dates", histRangeToday: "Today", histRange7d: "Last 7 days", histRange30d: "Last 30 days", histRangeCustom: "Custom range", histScopeAll: "All lists", histScopeShopping: "\u{1F6D2} Shopping list", histScopeTasks: "\u{1F4CB} Tasks", histFrom: "From", histTo: "To", histReset: "Reset filters", histFilters: "\u2699\ufe0f Filters", histResults: "events",
         histEmpty: "No activity recorded in history yet.", histNoMatch: "No events match the current filters.",
         histClearBtn: "\u{1F9F9} Clear", histClearConfirm: "Delete all history events? This cannot be undone.",
-        act_added: "\u2795 Added", act_bought: "\u{1F7E2} Bought", act_unbought: "\u{1F534} Marked Pending", act_completed: "\u2705 Completed", act_reopened: "\u21A9 Marked Incomplete", act_deleted: "\u{1F5D1} Deleted", act_edited: "\u270F\uFE0F Edited",
-        boughtOn: "Bought on: ", notBoughtYet: "In shopping list", perUnit: "per "
+        act_added: "\u2795 Added", act_bought: "\u{1F7E2} Bought", act_unbought: "\u{1F534} Marked Pending", act_completed: "\u2705 Completed", act_reopened: "\u21A9 Marked Incomplete", act_deleted: "\u{1F5D1} Deleted", act_edited: "\u270F\uFE0F Edited", act_archived: "\u{1F5C4}\uFE0F Archived", act_restored: "\u21A9\uFE0F Restored", act_archived_deleted: "\u{1F5D1} Deleted from archive",
+        boughtOn: "Bought on: ", notBoughtYet: "In shopping list", perUnit: "per ",
+        archModalTitle: "🗄️ My Archive", archPurchases: "Purchases", archTasks: "Completed tasks", archScopeTasks: "\u2705 Tasks", archEmptyPurchases: "No purchases archived yet.", archEmptyTasks: "No completed tasks archived yet.", archDateDone: "Completed on: ", archDateArchived: "Archived on: ", archStatusBought: "\u{1F7E2} Bought", archStatusNotBought: "\u26aa Not bought", archStatusDone: "\u2705 Done", archStatusNotDone: "\u23f3 Not done", archRestore: "Restore", archDelete: "Delete forever", archDeleteConfirm: "Permanently delete this from the archive?", archAll: "All", archSearchLabel: "Search", archSearchPh: "Product or task name\u2026", archDateLabel: "Date range", archPresetAll: "All dates", archPresetToday: "Today", archPreset7d: "Last 7 days", archPreset30d: "Last 30 days", archPresetMonth: "This month", archPresetCustom: "Custom range", archSortLabel: "Sort", archSortNew: "Newest first", archSortOld: "Oldest first", archSortPrice: "Highest price", archSortName: "Name (A\u2013Z)", archCatLabel: "Purchase category", archCatAll: "All categories", archReset: "Reset filters", archFilters: "\u2699\ufe0f Filters", archResults: "entries", archStatPurchases: "Purchases", archStatSpent: "Total spent", archStatTasks: "Tasks done", archClear: "Clear archive", archClearConfirmAll: "Permanently clear the whole archive (purchases and tasks)?", archClearConfirmPurchases: "Permanently clear the purchases archive?", archClearConfirmTasks: "Permanently clear the completed-tasks archive?", archEmptyFiltered: "Nothing matches these filters.",
       }
     };
 
@@ -1479,6 +1550,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     let currency = 'IRT';
     let useCatalog = false;
     let showUnitBadge = false;
+    let autoArchiveOld = false;
     let catSort = 'count';
     let itemSortMode = 'status';
     let itemSortables = [];
@@ -1498,12 +1570,16 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     let categories = [];
     let catalog = [];
     let historyLogs = [];
+    let myArchive = { purchases: [], tasks: [] };
     let historyFilter = 'all';
     let historyScope = 'all';
+    let historyRange = 'all';
+    let historyFiltersOpen = false;
     let activePartners = {};
     let blockedPartners = [];
     let viewerCanEdit = false;
     let openLocalFolders = [];
+    let tasksFolderOpen = true;
     let showChatButtons = false;
     let expandedKey = null;
     let editingItemId = null;
@@ -1624,7 +1700,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       if (typeof Sortable === 'undefined' || !canEdit || itemSortMode !== 'manual') return;
       const containers = activeTab === 'shopping'
         ? Array.from(document.querySelectorAll('#listContainer .folder-items'))
-        : [document.getElementById('listContainer')].filter(Boolean);
+        : [document.getElementById('tasksFolderItems')].filter(Boolean);
       containers.forEach(container => {
         const folder = container.closest('.folder-box');
         const category = folder ? folder.getAttribute('data-cat') || '' : '';
@@ -1843,6 +1919,11 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       apiCall('set_show_unit_badge', { show_unit_badge: showUnitBadge });
     }
 
+    function setAutoArchiveOld(enabled) {
+      autoArchiveOld = Boolean(enabled);
+      apiCall('set_auto_archive_old', { auto_archive_old: autoArchiveOld });
+    }
+
 
     function renderColorSwatches() {
       const box = document.getElementById('colorSwatches');
@@ -1888,6 +1969,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('lblNavTasks').innerText = s.navTasks;
       document.getElementById('lblNavCatalog').innerText = s.navPrices;
       document.getElementById('lblNavHistory').innerText = s.navHistory;
+      document.getElementById('lblNavArchive').innerText = s.navArchive;
       document.getElementById('lblNavBot').innerText = s.navBot;
       document.getElementById('lblNavSettings').innerText = s.navSettings;
       document.getElementById('btnAdd').innerText = s.add;
@@ -1915,17 +1997,26 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('btnDeleteCat').innerText = s.deleteCatBtn;
 
       document.getElementById('lblHistoryModalTitle').innerText = s.histModalTitle;
+      document.getElementById('lblArchiveModalTitle').innerText = s.archModalTitle;
+      document.getElementById('lblArchiveSearch').innerText = s.archSearchLabel;
+      document.getElementById('lblArchiveDate').innerText = s.archDateLabel;
+      document.getElementById('lblArchiveSort').innerText = s.archSortLabel;
+      document.getElementById('lblArchiveCat').innerText = s.archCatLabel;
+      document.getElementById('archiveSearch').placeholder = s.archSearchPh;
+      document.getElementById('lblArchiveFrom').innerText = s.histFrom;
+      document.getElementById('lblArchiveTo').innerText = s.histTo;
+      document.getElementById('btnResetArchiveFilters').innerText = s.archReset;
+      document.getElementById('btnClearArchive').innerText = s.archClear;
+      document.getElementById('archScopeAll').innerText = s.archAll;
+      document.getElementById('archScopePurchases').innerText = '🛒 ' + s.archPurchases;
+      document.getElementById('archScopeTasks').innerText = s.archScopeTasks;
+      document.getElementById('lblArchiveFilters').innerText = s.archFilters;
       document.getElementById('lblHistorySearch').innerText = s.histSearchLabel;
       document.getElementById('lblHistoryRange').innerText = s.histRangeLabel;
       document.getElementById('lblHistoryScope').innerText = s.histScopeLabel;
       document.getElementById('lblHistoryType').innerText = s.histTypeLabel;
       document.getElementById('historySearch').placeholder = s.histSearchPh;
-      const historyRangeLabels = { all: s.histRangeAll, today: s.histRangeToday, '7d': s.histRange7d, '30d': s.histRange30d, custom: s.histRangeCustom };
-      Array.from(document.getElementById('historyRange').options).forEach(o => { o.textContent = historyRangeLabels[o.value] || o.textContent; });
-      const historyScopeLabels = { all: s.histScopeAll, shopping: s.histScopeShopping, tasks: s.histScopeTasks };
-      Array.from(document.getElementById('historyScope').options).forEach(o => { o.textContent = historyScopeLabels[o.value] || o.textContent; });
-      const historyTypeLabels = { all: s.histTypeAll, bought: s.histBought, unbought: s.histUnbought, completed: s.histCompleted, reopened: s.histReopened, added: s.histAdded, edited: s.histEdited, deleted: s.histDeleted };
-      Array.from(document.getElementById('historyType').options).forEach(o => { o.textContent = historyTypeLabels[o.value] || o.textContent; });
+      document.getElementById('lblHistoryFilters').innerText = s.histFilters;
       document.getElementById('lblHistoryFrom').innerText = s.histFrom;
       document.getElementById('lblHistoryTo').innerText = s.histTo;
       document.getElementById('btnResetHistoryFilters').innerText = s.histReset;
@@ -1965,6 +2056,11 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
 
       document.getElementById('lblShowUnitsTitle').innerText = s.showUnitsTitle;
       document.getElementById('chkShowUnits').checked = showUnitBadge === true;
+
+      document.getElementById('hdrAutoArchive').innerText = s.hdrAutoArchive;
+      document.getElementById('lblAutoArchiveTitle').innerText = s.autoArchiveTitle;
+      document.getElementById('lblAutoArchiveDesc').innerText = s.autoArchiveDesc;
+      document.getElementById('chkAutoArchiveOld').checked = autoArchiveOld === true;
 
       document.getElementById('lblCurrencyTitle').innerText = s.currTitle;
 
@@ -2007,7 +2103,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     }
 
     function switchTab(view) {
-      const validViews = ['shopping', 'tasks', 'history', 'catalog', 'settings'];
+      const validViews = ['shopping', 'tasks', 'history', 'catalog', 'settings', 'archive'];
       if (!validViews.includes(view)) view = 'shopping';
       currentView = view;
       if (view === 'shopping' || view === 'tasks') activeTab = view;
@@ -2018,13 +2114,14 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('btnOpenCatalog').classList.toggle('active', view === 'catalog');
       document.getElementById('btnOpenHistory').classList.toggle('active', view === 'history');
       document.getElementById('btnOpenSettings').classList.toggle('active', view === 'settings');
+      document.getElementById('btnOpenArchive').classList.toggle('active', view === 'archive');
       document.getElementById('formTopRow').classList.toggle('tasks-mode', !isShopping);
       document.getElementById('dd_newCategory').style.display = isShopping ? 'block' : 'none';
-      ['historyModal', 'catalogModal', 'settingsModal'].forEach(id => {
+      ['historyModal', 'catalogModal', 'settingsModal', 'archiveModal'].forEach(id => {
         const page = document.getElementById(id);
         page.classList.remove('open', 'page-view');
       });
-      const pageId = { history: 'historyModal', catalog: 'catalogModal', settings: 'settingsModal' }[view];
+      const pageId = { history: 'historyModal', catalog: 'catalogModal', settings: 'settingsModal', archive: 'archiveModal' }[view];
       if (pageId) document.getElementById(pageId).classList.add('page-view');
       if (!isShopping) {
         document.getElementById('newCatBox').classList.remove('open');
@@ -2034,6 +2131,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       applyLanguageUI();
       render();
       if (view === 'history') renderHistoryModalList();
+      if (view === 'archive') renderArchiveModalList();
       if (view === 'catalog') renderCatalogModalList();
     }
 
@@ -2068,6 +2166,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       categories = Array.isArray(data.categories) ? data.categories : [];
       catalog = data.catalog || [];
       historyLogs = data.history || [];
+      myArchive = data.archive && typeof data.archive === 'object' ? { purchases: Array.isArray(data.archive.purchases) ? data.archive.purchases : [], tasks: Array.isArray(data.archive.tasks) ? data.archive.tasks : [] } : { purchases: [], tasks: [] };
       activePartners = data.active_partners || {};
       blockedPartners = data.blocked_partners || [];
       viewerCanEdit = Boolean(data.viewer_can_edit);
@@ -2077,11 +2176,13 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       if (data.currency) currency = data.currency;
       if (typeof data.use_catalog === 'boolean') useCatalog = data.use_catalog;
       if (typeof data.show_unit_badge === 'boolean') showUnitBadge = data.show_unit_badge;
+      if (typeof data.auto_archive_old === 'boolean') autoArchiveOld = data.auto_archive_old;
       showChatButtons = Boolean(data.show_chat_buttons);
       applyLanguageUI();
       render();
       renderCatalogModalList();
       renderHistoryModalList();
+      renderArchiveModalList();
     }
 
     function toggleExpand(key) {
@@ -2095,6 +2196,11 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       } else {
         openLocalFolders.push(catName);
       }
+      render();
+    }
+
+    function toggleTasksFolder() {
+      tasksFolderOpen = !tasksFolderOpen;
       render();
     }
 
@@ -2285,9 +2391,11 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('addFormBox').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('btnOpenCatalog').style.display = (canEdit && useCatalog) ? 'inline-flex' : 'none';
       document.getElementById('btnOpenHistory').style.display = canEdit ? 'inline-flex' : 'none';
+      document.getElementById('btnOpenArchive').style.display = canEdit ? 'inline-flex' : 'none';
 
       document.getElementById('settingsListCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsQtyCard').style.display = canEdit ? 'flex' : 'none';
+      document.getElementById('settingsAutoArchiveCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('ownerSettingsCard').style.display = isOwner ? 'flex' : 'none';
       document.getElementById('wipeDataSection').style.display = isOwner ? 'flex' : 'none';
 
@@ -2402,7 +2510,22 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         });
         container.innerHTML = html;
       } else {
-        container.innerHTML = filteredList.map(item => renderItemCard(item, canEdit)).join('');
+        const doneCount = filteredList.filter(x => x.done).length;
+        container.innerHTML = \`
+          <div class="folder-box \${tasksFolderOpen ? '' : 'collapsed'}" id="tasksFolderBox">
+            <div class="folder-header" data-act="toggle-tasks-folder">
+              <span class="folder-tile">\u{1F4CB}</span>
+              <div class="folder-head-text">
+                <span class="folder-name">\${escapeHtml(s.tasks)}</span>
+                <span class="folder-sub">\${doneCount} / \${filteredList.length}</span>
+              </div>
+              <span class="folder-count"><span class="chevron-icon">\u25BE</span></span>
+            </div>
+            <div class="folder-items" id="tasksFolderItems">
+              \${filteredList.map(item => renderItemCard(item, canEdit)).join('')}
+            </div>
+          </div>
+        \`;
       }
 
       initCategorySortables(canEdit);
@@ -2471,6 +2594,9 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
             <button type="button" class="mini-btn" data-act="edit-item" data-id="\${escapeHtml(itemId)}" title="Edit" aria-label="Edit">
               <svg viewBox="0 0 24 24"><path d="m3 17.25 11.6-11.6 3.75 3.75L6.75 21H3v-3.75ZM20.7 7.05a1 1 0 0 0 0-1.4l-2.35-2.36a1 1 0 0 0-1.42 0l-1.3 1.3 3.76 3.76 1.31-1.3Z"/></svg>
             </button>
+            <button type="button" class="mini-btn" data-act="archive-item" data-id="\${escapeHtml(itemId)}" title="Archive" aria-label="Archive">
+              <svg viewBox="0 0 24 24"><path d="M3 3h18l-1.6 18H4.6L3 3Zm4 4v2h10V7H7Zm0 5v2h7v-2H7Z"/></svg>
+            </button>
             <button type="button" class="mini-btn danger" data-act="delete-item" data-id="\${escapeHtml(itemId)}" title="Delete" aria-label="Delete">
               <svg viewBox="0 0 24 24"><path d="M8 4V3a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1h4a1 1 0 1 1 0 2h-1v13a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6H4a1 1 0 1 1 0-2h4Zm2 0h4V3h-4v1Zm-3 2v13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6H7Z"/><path d="M9 8h2v9H9zm4 0h2v9h-2z"/></svg>
             </button>
@@ -2523,23 +2649,207 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     function closeHistoryModal() {
       switchTab(activeTab);
     }
+    function openArchiveModal() {
+      switchTab('archive');
+    }
+    function closeArchiveModal() {
+      switchTab(activeTab);
+    }
+    function archiveItem(itemId) {
+      apiCall('archive', { itemId });
+    }
+    function restoreArchived(kind, archiveId) {
+      apiCall('restore_archived', { archiveId, kind });
+    }
+    function deleteArchived(kind, archiveId) {
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (!window.confirm(s.archDeleteConfirm)) return;
+      apiCall('delete_archived', { archiveId, kind });
+    }
+    let archiveFilter = { scope: 'all', search: '', preset: 'all', from: '', to: '', category: 'all', sort: 'new' };
+    let archiveFiltersOpen = false;
+    function archiveDateInRange(e) {
+      const d = e.date || '';
+      const p = archiveFilter.preset;
+      if (p === 'all') return true;
+      if (!d) {
+        if (p === 'custom') return !archiveFilter.from && !archiveFilter.to;
+        return false;
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      if (p === 'today') return d === today;
+      if (p === '7d' || p === '30d') {
+        const n = p === '7d' ? 7 : 30;
+        const from = new Date(Date.now() - (n - 1) * 86400000).toISOString().slice(0, 10);
+        return d >= from && d <= today;
+      }
+      if (p === 'month') return d.slice(0, 7) === today.slice(0, 7);
+      if (p === 'custom') {
+        if (archiveFilter.from && d < archiveFilter.from) return false;
+        if (archiveFilter.to && d > archiveFilter.to) return false;
+        return true;
+      }
+      return true;
+    }
+    function filterArchiveEntries(list, kind) {
+      const q = normalizeKey(archiveFilter.search || '');
+      return list.filter((e) => {
+        if (q && !normalizeKey(e.title).includes(q) && !normalizeKey(e.category || '').includes(q)) return false;
+        if (!archiveDateInRange(e)) return false;
+        if (kind === 'purchases' && archiveFilter.category !== 'all' && (e.category || '') !== archiveFilter.category) return false;
+        return true;
+      });
+    }
+    function sortArchiveEntries(list) {
+      const s = archiveFilter.sort;
+      const arr = [...list];
+      if (s === 'old') arr.sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.archived_at || 0) - (b.archived_at || 0));
+      else if (s === 'price') arr.sort((a, b) => ((b.price || 0) * (b.count || 1)) - ((a.price || 0) * (a.count || 1)));
+      else if (s === 'name') arr.sort((a, b) => String(a.title).localeCompare(String(b.title), lang === 'fa' ? 'fa' : 'en'));
+      else arr.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.archived_at || 0) - (a.archived_at || 0));
+      return arr;
+    }
+    function archiveMonthLabel(ym) {
+      const parts = String(ym).split('-');
+      if (parts.length !== 2) return ym;
+      try {
+        return new Intl.DateTimeFormat(lang === 'fa' ? 'fa-IR-u-ca-gregory' : 'en', { month: 'long', year: 'numeric' }).format(new Date(Number(parts[0]), Number(parts[1]) - 1, 1));
+      } catch (e) { return ym; }
+    }
+    function archiveEntryHtml(e, kind, s) {
+      const metaParts = [];
+      if (kind === 'purchases') {
+        if (e.count !== null && e.count !== undefined) metaParts.push(\`📦 \${e.count} \${escapeHtml(getUnitLabel(e.unit || 'pcs'))}\`);
+        if (e.price > 0) metaParts.push(\`💰 \${formatMoney(e.price * (e.count || 1))}\`);
+        if (e.category) metaParts.push(escapeHtml(e.category));
+      }
+      if (e.qty && e.qty.trim()) metaParts.push(\`📌 \${escapeHtml(e.qty)}\`);
+      const dateLabel = kind === 'purchases' ? s.boughtOn : s.archDateDone;
+      const fmtTs = (ms) => {
+        try { return new Date(ms).toISOString().slice(0, 10); } catch (err) { return '—'; }
+      };
+      const statusBadge = kind === 'purchases'
+        ? (e.done === false ? \`<span class="history-badge">\${s.archStatusNotBought}</span>\` : \`<span class="history-badge bought">\${s.archStatusBought}</span>\`)
+        : (e.done === false ? \`<span class="history-badge">\${s.archStatusNotDone}</span>\` : \`<span class="history-badge completed">\${s.archStatusDone}</span>\`);
+      const dateHtml = e.done === false
+        ? \`<div class="history-meta">\${s.archDateArchived}<b>\${fmtTs(e.archived_at)}</b></div>\`
+        : \`<div class="history-meta">\${dateLabel}<b>\${escapeHtml(e.date || '—')}</b> • \${s.archDateArchived}<b>\${fmtTs(e.archived_at)}</b></div>\`;
+      return \`<div class="history-card">
+        <div class="archive-entry-top"><div class="history-title">\${escapeHtml(e.title)}</div>\${statusBadge}</div>
+        \${metaParts.length > 0 ? \`<div class="history-meta">\${metaParts.join(' • ')}</div>\` : ''}
+        \${dateHtml}
+        <div class="archive-entry-actions">
+          <button type="button" class="mini-btn" data-act="restore-archived" data-kind="\${kind}" data-id="\${escapeHtml(e.id)}">↩️ \${s.archRestore}</button>
+          <button type="button" class="mini-btn danger" data-act="delete-archived" data-kind="\${kind}" data-id="\${escapeHtml(e.id)}">🗑️ \${s.archDelete}</button>
+        </div>
+      </div>\`;
+    }
+    function archiveSectionHtml(icon, title, entries, kind, s, emptyText) {
+      let html = \`<div class="archive-sec-title">\${icon} \${escapeHtml(title)} (\${entries.length})</div>\`;
+      if (entries.length === 0) {
+        html += \`<div class="history-empty">\${escapeHtml(emptyText)}</div>\`;
+        return html;
+      }
+      const byMonth = {};
+      entries.forEach((e) => {
+        const key = (e.date || '').slice(0, 7) || '—';
+        (byMonth[key] = byMonth[key] || []).push(e);
+      });
+      Object.keys(byMonth).sort((a, b) => b.localeCompare(a)).forEach((key) => {
+        const monthEntries = byMonth[key];
+        const total = kind === 'purchases' ? monthEntries.reduce((sum, e) => sum + (e.price || 0) * (e.count || 1), 0) : 0;
+        html += \`<div class="archive-month">📅 \${escapeHtml(archiveMonthLabel(key))} (\${monthEntries.length})\${total > 0 ? \` • 💰 \${formatMoney(total)}\` : ''}</div>\`;
+        html += monthEntries.map((e) => archiveEntryHtml(e, kind, s)).join('');
+      });
+      return html;
+    }
+    function renderArchiveModalList() {
+      const s = STRINGS[lang] || STRINGS.fa;
+      const box = document.getElementById('archiveListContainer');
+      if (!box) return;
+      const presetLabels = { all: s.archPresetAll, today: s.archPresetToday, '7d': s.archPreset7d, '30d': s.archPreset30d, month: s.archPresetMonth, custom: s.archPresetCustom };
+      document.getElementById('archivePresetChips').innerHTML = Object.entries(presetLabels).map(([v, l]) => \`<button type="button" class="sort-chip\${archiveFilter.preset === v ? ' active' : ''}" data-act="arch-chip" data-group="preset" data-val="\${v}">\${escapeHtml(l)}</button>\`).join('');
+      const sortLabels = { new: s.archSortNew, old: s.archSortOld, price: s.archSortPrice, name: s.archSortName };
+      document.getElementById('archiveSortChips').innerHTML = Object.entries(sortLabels).map(([v, l]) => \`<button type="button" class="sort-chip\${archiveFilter.sort === v ? ' active' : ''}" data-act="arch-chip" data-group="sort" data-val="\${v}">\${escapeHtml(l)}</button>\`).join('');
+      if (archiveFilter.category !== 'all' && !categories.includes(archiveFilter.category)) archiveFilter.category = 'all';
+      document.getElementById('archiveCategoryChips').innerHTML = \`<button type="button" class="sort-chip\${archiveFilter.category === 'all' ? ' active' : ''}" data-act="arch-chip" data-group="category" data-val="all">\${escapeHtml(s.archCatAll)}</button>\` + categories.map((c) => \`<button type="button" class="sort-chip\${archiveFilter.category === c ? ' active' : ''}" data-act="arch-chip" data-group="category" data-val="\${escapeHtml(c)}">\${escapeHtml(c)}</button>\`).join('');
+      document.getElementById('archiveCatField').style.display = archiveFilter.scope === 'tasks' ? 'none' : '';
+      document.getElementById('archiveDateRange').classList.toggle('open', archiveFilter.preset === 'custom');
+      document.querySelectorAll('#archiveScopeRow .sort-chip').forEach((b) => b.classList.toggle('active', b.getAttribute('data-val') === archiveFilter.scope));
+      const purchases = sortArchiveEntries(filterArchiveEntries(myArchive.purchases || [], 'purchases'));
+      const tasks = sortArchiveEntries(filterArchiveEntries(myArchive.tasks || [], 'tasks'));
+      const filtersActive = archiveFilter.search.trim() !== '' || archiveFilter.preset !== 'all' || archiveFilter.category !== 'all' || archiveFilter.from !== '' || archiveFilter.to !== '';
+      const spent = purchases.reduce((sum, e) => sum + (e.price || 0) * (e.count || 1), 0);
+      const scopePurchases = archiveFilter.scope !== 'tasks';
+      const scopeTasks = archiveFilter.scope !== 'purchases';
+      document.getElementById('archiveSummary').innerHTML = \`<span>🛒 <b>\${purchases.length}</b> \${escapeHtml(s.archStatPurchases)}</span><span>💰 \${escapeHtml(s.archStatSpent)}: <b>\${formatMoney(spent)}</b></span><span>✅ <b>\${tasks.length}</b> \${escapeHtml(s.archStatTasks)}</span>\`;
+      const visibleCount = (scopePurchases ? purchases.length : 0) + (scopeTasks ? tasks.length : 0);
+      document.getElementById('archiveResultCount').innerText = \`\${visibleCount} \${s.archResults}\`;
+      const activeFilters = (archiveFilter.search.trim() !== '' ? 1 : 0) + (archiveFilter.preset !== 'all' ? 1 : 0) + (archiveFilter.category !== 'all' ? 1 : 0) + (archiveFilter.sort !== 'new' ? 1 : 0) + ((archiveFilter.from !== '' || archiveFilter.to !== '') ? 1 : 0);
+      const filterBadge = document.getElementById('archiveFilterBadge');
+      filterBadge.hidden = activeFilters === 0;
+      filterBadge.innerText = activeFilters > 0 ? String(activeFilters) : '';
+      const filterBtn = document.getElementById('btnArchiveFilters');
+      filterBtn.classList.toggle('has-filters', activeFilters > 0);
+      filterBtn.classList.toggle('active', archiveFiltersOpen);
+      const emptyText = filtersActive ? s.archEmptyFiltered : null;
+      let html = '';
+      if (archiveFilter.scope !== 'tasks') {
+        html += archiveSectionHtml('🛒', s.archPurchases, purchases, 'purchases', s, emptyText || s.archEmptyPurchases);
+      }
+      if (archiveFilter.scope !== 'purchases') {
+        html += archiveSectionHtml('✅', s.archTasks, tasks, 'tasks', s, emptyText || s.archEmptyTasks);
+      }
+      box.innerHTML = html;
+    }
+    function setArchiveScope(v) {
+      archiveFilter.scope = v;
+      renderArchiveModalList();
+    }
+    function toggleArchiveFilters() {
+      archiveFiltersOpen = !archiveFiltersOpen;
+      document.getElementById('archiveFilterBody').hidden = !archiveFiltersOpen;
+      document.getElementById('btnArchiveFilters').classList.toggle('active', archiveFiltersOpen);
+    }
+    function setArchivePreset(v) {
+      archiveFilter.preset = v;
+      renderArchiveModalList();
+    }
+    function resetArchiveFilters() {
+      archiveFilter = { scope: 'all', search: '', preset: 'all', from: '', to: '', category: 'all', sort: 'new' };
+      document.getElementById('archiveSearch').value = '';
+      document.getElementById('archiveDateFrom').value = '';
+      document.getElementById('archiveDateTo').value = '';
+      renderArchiveModalList();
+    }
+    function clearArchive() {
+      const s = STRINGS[lang] || STRINGS.fa;
+      const msg = archiveFilter.scope === 'tasks' ? s.archClearConfirmTasks : archiveFilter.scope === 'purchases' ? s.archClearConfirmPurchases : s.archClearConfirmAll;
+      if (!window.confirm(msg)) return;
+      apiCall('clear_archive', { kind: archiveFilter.scope });
+    }
     function setHistoryFilter(f) {
       historyFilter = f;
-      document.getElementById('historyType').value = f;
       renderHistoryModalList();
     }
     function setHistoryScope(scope) {
       historyScope = scope;
-      document.getElementById('historyScope').value = scope;
       renderHistoryModalList();
+    }
+    function setHistoryRange(v) {
+      historyRange = v;
+      renderHistoryModalList();
+    }
+    function toggleHistoryFilters() {
+      historyFiltersOpen = !historyFiltersOpen;
+      document.getElementById('historyFilterBody').hidden = !historyFiltersOpen;
+      document.getElementById('btnHistoryFilters').classList.toggle('active', historyFiltersOpen);
     }
     function resetHistoryFilters() {
       historyFilter = 'all';
       historyScope = 'all';
+      historyRange = 'all';
       document.getElementById('historySearch').value = '';
-      document.getElementById('historyRange').value = 'all';
-      document.getElementById('historyType').value = 'all';
-      document.getElementById('historyScope').value = 'all';
       document.getElementById('historyDateFrom').value = '';
       document.getElementById('historyDateTo').value = '';
       document.getElementById('historyDateRange').classList.remove('open');
@@ -2553,7 +2863,14 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       if (!box) return;
 
       const search = normalizeKey(document.getElementById('historySearch').value);
-      const range = document.getElementById('historyRange').value;
+      const range = historyRange;
+      const historyRangeLabels = { all: s.histRangeAll, today: s.histRangeToday, '7d': s.histRange7d, '30d': s.histRange30d, custom: s.histRangeCustom };
+      document.getElementById('historyRangeChips').innerHTML = Object.entries(historyRangeLabels).map(([v, l]) => \`<button type="button" class="sort-chip\${historyRange === v ? ' active' : ''}" data-act="hist-chip" data-group="range" data-val="\${v}">\${escapeHtml(l)}</button>\`).join('');
+      const historyScopeLabels = { all: s.histScopeAll, shopping: s.histScopeShopping, tasks: s.histScopeTasks };
+      document.getElementById('historyScopeChips').innerHTML = Object.entries(historyScopeLabels).map(([v, l]) => \`<button type="button" class="sort-chip\${historyScope === v ? ' active' : ''}" data-act="hist-chip" data-group="scope" data-val="\${v}">\${escapeHtml(l)}</button>\`).join('');
+      const historyTypeLabels = { all: s.histTypeAll, bought: s.histBought, unbought: s.histUnbought, completed: s.histCompleted, reopened: s.histReopened, added: s.histAdded, edited: s.histEdited, deleted: s.histDeleted, archived: s.act_archived, restored: s.act_restored };
+      document.getElementById('historyTypeChips').innerHTML = Object.entries(historyTypeLabels).map(([v, l]) => \`<button type="button" class="sort-chip\${historyFilter === v ? ' active' : ''}" data-act="hist-chip" data-group="type" data-val="\${v}">\${escapeHtml(l)}</button>\`).join('');
+      document.getElementById('historyDateRange').classList.toggle('open', historyRange === 'custom');
       const fromValue = document.getElementById('historyDateFrom').value;
       const toValue = document.getElementById('historyDateTo').value;
       const now = new Date();
@@ -2587,6 +2904,13 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       filtered.sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0));
       const countEl = document.getElementById('historyResultCount');
       if (countEl) countEl.textContent = \`\${filtered.length} / \${allLogs.length} \${s.histResults}\`;
+      const activeHistFilters = (search !== '' ? 1 : 0) + (historyRange !== 'all' ? 1 : 0) + (historyScope !== 'all' ? 1 : 0) + (historyFilter !== 'all' ? 1 : 0) + ((fromValue !== '' || toValue !== '') ? 1 : 0);
+      const histBadge = document.getElementById('historyFilterBadge');
+      histBadge.hidden = activeHistFilters === 0;
+      histBadge.innerText = activeHistFilters > 0 ? String(activeHistFilters) : '';
+      const histBtn = document.getElementById('btnHistoryFilters');
+      histBtn.classList.toggle('has-filters', activeHistFilters > 0);
+      histBtn.classList.toggle('active', historyFiltersOpen);
 
       if (clearBtn) {
         clearBtn.style.display = (isOwner && allLogs.length > 0) ? 'block' : 'none';
@@ -2791,6 +3115,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       const canEdit = isOwner || viewerCanEdit;
       document.getElementById('settingsListCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsQtyCard').style.display = canEdit ? 'flex' : 'none';
+      document.getElementById('settingsAutoArchiveCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('ownerSettingsCard').style.display = isOwner ? 'flex' : 'none';
       document.getElementById('wipeDataSection').style.display = isOwner ? 'flex' : 'none';
       resetWipeButton();
@@ -2865,6 +3190,31 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         case 'close-history':
           closeHistoryModal();
           break;
+        case 'open-archive':
+          openArchiveModal();
+          break;
+        case 'close-archive':
+          closeArchiveModal();
+          break;
+        case 'arch-scope':
+          setArchiveScope(actEl.getAttribute('data-val') || 'all');
+          break;
+        case 'arch-toggle-filters':
+          toggleArchiveFilters();
+          break;
+        case 'arch-chip': {
+          const g = actEl.getAttribute('data-group'); const v = actEl.getAttribute('data-val');
+          if (g === 'preset') setArchivePreset(v);
+          else if (g === 'sort') { archiveFilter.sort = v; renderArchiveModalList(); }
+          else if (g === 'category') { archiveFilter.category = v; renderArchiveModalList(); }
+          break;
+        }
+        case 'arch-reset':
+          resetArchiveFilters();
+          break;
+        case 'clear-archive':
+          clearArchive();
+          break;
         case 'open-settings':
           openSettings();
           break;
@@ -2921,6 +3271,16 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
           break;
         case 'hist-reset':
           resetHistoryFilters();
+          break;
+        case 'hist-chip': {
+          const g = actEl.getAttribute('data-group'); const v = actEl.getAttribute('data-val');
+          if (g === 'range') setHistoryRange(v);
+          else if (g === 'scope') setHistoryScope(v);
+          else if (g === 'type') setHistoryFilter(v);
+          break;
+        }
+        case 'hist-toggle-filters':
+          toggleHistoryFilters();
           break;
         case 'clear-history':
           clearHistoryLogs();
@@ -2987,6 +3347,9 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         case 'toggle-folder':
           toggleLocalFolder(actEl.getAttribute('data-cat'));
           break;
+        case 'toggle-tasks-folder':
+          toggleTasksFolder();
+          break;
         case 'toggle-expand':
           toggleExpand(actEl.getAttribute('data-key'));
           break;
@@ -3001,6 +3364,18 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         case 'delete-item':
           e.stopPropagation();
           deleteItem(actEl.getAttribute('data-id'));
+          break;
+        case 'archive-item':
+          e.stopPropagation();
+          archiveItem(actEl.getAttribute('data-id'));
+          break;
+        case 'restore-archived':
+          e.stopPropagation();
+          restoreArchived(actEl.getAttribute('data-kind'), actEl.getAttribute('data-id'));
+          break;
+        case 'delete-archived':
+          e.stopPropagation();
+          deleteArchived(actEl.getAttribute('data-kind'), actEl.getAttribute('data-id'));
           break;
         case 'toggle-partner':
           togglePartnerAccess(actEl.getAttribute('data-uid'), actEl.getAttribute('data-allow') === 'true');
@@ -3017,16 +3392,14 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     document.getElementById('filterStartDate').addEventListener('change', onCustomDateChange);
     document.getElementById('filterEndDate').addEventListener('change', onCustomDateChange);
     document.getElementById('historySearch').addEventListener('input', renderHistoryModalList);
-    document.getElementById('historyType').addEventListener('change', (e) => setHistoryFilter(e.target.value));
-    document.getElementById('historyScope').addEventListener('change', (e) => setHistoryScope(e.target.value));
-    document.getElementById('historyRange').addEventListener('change', (e) => {
-      document.getElementById('historyDateRange').classList.toggle('open', e.target.value === 'custom');
-      renderHistoryModalList();
-    });
     document.getElementById('historyDateFrom').addEventListener('change', renderHistoryModalList);
     document.getElementById('historyDateTo').addEventListener('change', renderHistoryModalList);
+    document.getElementById('archiveSearch').addEventListener('input', (e) => { archiveFilter.search = e.target.value; renderArchiveModalList(); });
+    document.getElementById('archiveDateFrom').addEventListener('change', (e) => { archiveFilter.from = e.target.value; renderArchiveModalList(); });
+    document.getElementById('archiveDateTo').addEventListener('change', (e) => { archiveFilter.to = e.target.value; renderArchiveModalList(); });
     document.getElementById('chkUseCatalog').addEventListener('change', (e) => setUseCatalog(e.target.checked));
     document.getElementById('chkShowUnits').addEventListener('change', (e) => setShowUnitBadge(e.target.checked));
+    document.getElementById('chkAutoArchiveOld').addEventListener('change', (e) => setAutoArchiveOld(e.target.checked));
     document.getElementById('chkChatBtns').addEventListener('change', (e) => setChatButtons(e.target.checked));
 
     document.getElementById('directCatInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') createDirectCategory(); });

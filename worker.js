@@ -4,7 +4,7 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // worker.js
 import { DurableObject } from "cloudflare:workers";
 import { getMiniAppHtml } from "./miniapp.js";
-var APP_VERSION = "v3.29.0";
+var APP_VERSION = "v3.37.0";
 var TRUSTED_WEBHOOK_ORIGIN = "https://merkoo.kiaashkan.workers.dev";
 var WALLET_ADDRESS = "UQB6Wphj-CHN1kSwU5fzgMUval6SdJljEhX-52q5qP-yKbTg";
 var ALLOWED_UNITS = ["pcs", "kg", "g", "pack", "tray", "bottle", "l"];
@@ -39,6 +39,39 @@ var MerkooBoardDO = class extends DurableObject {
     }
     if (url.pathname === "/do/sys-version-set") {
       await this.ctx.storage.put("system_last_synced_version", String(body.version || APP_VERSION));
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/backup-register") {
+      const cid = String(body.chatId || "");
+      if (cid) {
+        const chats = (await this.ctx.storage.get("backup_known_chats")) || [];
+        if (!chats.includes(cid)) {
+          chats.push(cid);
+          await this.ctx.storage.put("backup_known_chats", chats.slice(-5000));
+        }
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/backup-registry") {
+      const chats = (await this.ctx.storage.get("backup_known_chats")) || [];
+      return new Response(JSON.stringify({ chats }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/backup-meta-get") {
+      const meta = (await this.ctx.storage.get("backup_meta")) || {};
+      return new Response(JSON.stringify({ meta }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/backup-meta-set") {
+      const current = (await this.ctx.storage.get("backup_meta")) || {};
+      const merged = { ...current, ...(body.meta || {}) };
+      await this.ctx.storage.put("backup_meta", merged);
       return new Response(JSON.stringify({ ok: true }), {
         headers: { "Content-Type": "application/json" }
       });
@@ -155,8 +188,24 @@ async function loadBoardState(env, chatId) {
   });
   if (!res.ok) return null;
   const parsed = await res.json();
+  await registerChatForBackup(env, chatId);
   return parsed.data || null;
 }
+var memoryBackupRegistered = new Set();
+async function registerChatForBackup(env, chatId) {
+  try {
+    const cid = String(chatId || "");
+    if (!cid || memoryBackupRegistered.has(cid)) return;
+    memoryBackupRegistered.add(cid);
+    const sysStub = getBoardStub(env, "system_meta");
+    await sysStub.fetch("https://do.internal/do/backup-register", {
+      method: "POST",
+      body: JSON.stringify({ chatId: cid })
+    });
+  } catch (err) {
+  }
+}
+__name(registerChatForBackup, "registerChatForBackup");
 __name(loadBoardState, "loadBoardState");
 async function saveBoardState(env, chatData, actorId, options = {}) {
   const cid = String(chatData.chat_id);
@@ -490,6 +539,28 @@ var I18N = {
   }
 };
 // Board schema normalization and list-domain helpers.
+const MAX_ARCHIVE_PER_KIND = 1000;
+function sanitizeArchiveEntry(e) {
+  if (!e || typeof e !== "object") return null;
+  const id = typeof e.id === "string" && e.id.length > 0 && e.id.length <= 64 ? e.id : null;
+  const title = sanitizeText(e.title || "", 160);
+  if (!id || !title) return null;
+  return {
+    id,
+    title,
+    qty: sanitizeText(e.qty || "", 160),
+    count: sanitizeCount(e.count),
+    unit: ALLOWED_UNITS.includes(e.unit) ? e.unit : "pcs",
+    price: sanitizeNumber(e.price, 0, MAX_PRICE_VAL, 0),
+    category: sanitizeText(e.category || "", 50),
+    date: sanitizeIsoDate(e.date || ""),
+    done: e.done === false ? false : true,
+    archived_at: sanitizeNumber(e.archived_at, 0, Date.now() + 864e5, 0),
+    by: /^\d{1,16}$/.test(String(e.by || "")) ? String(e.by) : "",
+    byName: sanitizeText(e.byName || "", 60)
+  };
+}
+__name(sanitizeArchiveEntry, "sanitizeArchiveEntry");
 function normalizeChatData(chatData, chatId) {
   const cidStr = String(chatId);
   const def = {
@@ -504,6 +575,7 @@ function normalizeChatData(chatData, chatId) {
     defaults_version: 2,
     use_catalog: false,
     show_unit_badge: false,
+    auto_archive_old: false,
     cat_sort: "count",
     item_sort_mode: "status",
     cat_updated_at: {},
@@ -518,6 +590,7 @@ function normalizeChatData(chatData, chatId) {
     items: [],
     tasks: [],
     history: [],
+    archives: {},
     analytics: { opens_total: 0, unique_visitors: [], last_visit_at: 0 }
   };
   if (!chatData || typeof chatData !== "object") return def;
@@ -526,6 +599,7 @@ function normalizeChatData(chatData, chatId) {
     chatData.defaults_version = 2;
     chatData.use_catalog = false;
     chatData.show_unit_badge = false;
+    chatData.auto_archive_old = false;
     chatData.cat_sort = "count";
     chatData.partner_can_edit = false;
   }
@@ -549,6 +623,7 @@ function normalizeChatData(chatData, chatId) {
   if (!ALLOWED_CURRENCIES.includes(chatData.currency)) chatData.currency = "IRT";
   if (typeof chatData.use_catalog !== "boolean") chatData.use_catalog = false;
   if (typeof chatData.show_unit_badge !== "boolean") chatData.show_unit_badge = false;
+  if (typeof chatData.auto_archive_old !== "boolean") chatData.auto_archive_old = false;
   if (typeof chatData.partner_can_edit !== "boolean") chatData.partner_can_edit = false;
   if (!ALLOWED_SORTS.includes(chatData.cat_sort)) chatData.cat_sort = "count";
   if (!ALLOWED_ITEM_SORT_MODES.includes(chatData.item_sort_mode)) chatData.item_sort_mode = "status";
@@ -629,9 +704,105 @@ function normalizeChatData(chatData, chatId) {
       userId: /^\d{1,16}$/.test(String(h && h.userId || "")) ? String(h.userId) : ""
     }));
   }
+  if (!chatData.archives || typeof chatData.archives !== "object" || Array.isArray(chatData.archives)) {
+    chatData.archives = {};
+  }
+  for (const [uid, arc] of Object.entries(chatData.archives)) {
+    if (!isValidTelegramId(uid) || !arc || typeof arc !== "object") {
+      delete chatData.archives[uid];
+      continue;
+    }
+    const clean = { purchases: [], tasks: [] };
+    for (const kind of ["purchases", "tasks"]) {
+      if (Array.isArray(arc[kind])) {
+        clean[kind] = arc[kind].slice(0, MAX_ARCHIVE_PER_KIND).map((e) => sanitizeArchiveEntry(e)).filter(Boolean);
+      }
+    }
+    chatData.archives[uid] = clean;
+  }
   return chatData;
 }
 __name(normalizeChatData, "normalizeChatData");
+function getUserArchive(chatData, userId) {
+  const uid = String(userId || "");
+  const arc = chatData.archives && typeof chatData.archives === "object" ? chatData.archives[uid] : null;
+  return {
+    purchases: arc && Array.isArray(arc.purchases) ? arc.purchases : [],
+    tasks: arc && Array.isArray(arc.tasks) ? arc.tasks : []
+  };
+}
+__name(getUserArchive, "getUserArchive");
+function archiveItemEntry(chatData, userId, userName, kind, item, dateStr) {
+  const uid = String(userId || "");
+  const k = kind === "tasks" ? "tasks" : "purchases";
+  if (!chatData.archives || typeof chatData.archives !== "object" || Array.isArray(chatData.archives)) chatData.archives = {};
+  if (!chatData.archives[uid] || typeof chatData.archives[uid] !== "object") chatData.archives[uid] = { purchases: [], tasks: [] };
+  if (!Array.isArray(chatData.archives[uid][k])) chatData.archives[uid][k] = [];
+  const entry = {
+    id: item.id || genShortId(),
+    title: item.title || "",
+    qty: item.qty || "",
+    count: item.count ?? null,
+    unit: item.unit || "pcs",
+    price: item.price || 0,
+    category: item.category || "",
+    done: item.done === true,
+    date: sanitizeIsoDate(dateStr || ""),
+    archived_at: Date.now(),
+    by: uid,
+    byName: userName || ""
+  };
+  chatData.archives[uid][k].unshift(entry);
+  if (chatData.archives[uid][k].length > MAX_ARCHIVE_PER_KIND) chatData.archives[uid][k].length = MAX_ARCHIVE_PER_KIND;
+  return entry;
+}
+__name(archiveItemEntry, "archiveItemEntry");
+function removeArchivedEntry(chatData, userId, kind, archiveId) {
+  const uid = String(userId || "");
+  const k = kind === "tasks" ? "tasks" : "purchases";
+  const arc = chatData.archives && chatData.archives[uid];
+  if (!arc || !Array.isArray(arc[k])) return null;
+  const idx = arc[k].findIndex((e) => e && e.id === archiveId);
+  if (idx < 0) return null;
+  return arc[k].splice(idx, 1)[0];
+}
+__name(removeArchivedEntry, "removeArchivedEntry");
+const AUTO_ARCHIVE_OLD_DAYS = 30;
+function sweepOldDoneItems(chatData, todayIso) {
+  if (!chatData || chatData.auto_archive_old !== true) return false;
+  const today = sanitizeIsoDate(todayIso || "");
+  const cutoff = new Date(Date.parse(today + "T00:00:00Z") - AUTO_ARCHIVE_OLD_DAYS * 86400000).toISOString().slice(0, 10);
+  let changed = false;
+  for (const [listKey, kind] of [["items", "purchases"], ["tasks", "tasks"]]) {
+    const list = chatData[listKey];
+    if (!Array.isArray(list)) continue;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const it = list[i];
+      if (!it || !it.done) continue;
+      const d = typeof it.bought_date === "string" ? it.bought_date : "";
+      if (d && d > cutoff) continue;
+      const buyerId = /^\d{1,16}$/.test(String(it.bought_by || "")) ? String(it.bought_by) : String(chatData.chat_id);
+      const buyerName = chatData.active_partners && chatData.active_partners[buyerId] && typeof chatData.active_partners[buyerId].name === "string" ? chatData.active_partners[buyerId].name : "";
+      const [removed] = list.splice(i, 1);
+      archiveItemEntry(chatData, buyerId, buyerName, kind, removed, removed.bought_date || today);
+      recordHistory(chatData, {
+        type: "archived",
+        listType: kind === "tasks" ? "tasks" : "shopping",
+        title: removed.title,
+        category: removed.category || "",
+        count: removed.count,
+        qty: removed.qty || "",
+        unit: removed.unit || "pcs",
+        price: removed.price || 0,
+        user: buyerName,
+        userId: buyerId
+      });
+      changed = true;
+    }
+  }
+  return changed;
+}
+__name(sweepOldDoneItems, "sweepOldDoneItems");
 function isUserBlocked(chatData, userId) {
   const uid = String(userId || "");
   if (!isValidTelegramId(uid)) return true;
@@ -961,6 +1132,128 @@ async function autoMaintenanceIfNeeded(env) {
   }
 }
 __name(autoMaintenanceIfNeeded, "autoMaintenanceIfNeeded");
+// Daily Google Drive backup: exports every known board as one JSON file.
+async function getBackupMeta(env) {
+  const sysStub = getBoardStub(env, "system_meta");
+  const res = await sysStub.fetch("https://do.internal/do/backup-meta-get", { method: "POST", body: JSON.stringify({}) });
+  if (!res.ok) return {};
+  const parsed = await res.json();
+  return parsed.meta || {};
+}
+__name(getBackupMeta, "getBackupMeta");
+async function setBackupMeta(env, patch) {
+  const sysStub = getBoardStub(env, "system_meta");
+  await sysStub.fetch("https://do.internal/do/backup-meta-set", { method: "POST", body: JSON.stringify({ meta: patch }) });
+}
+__name(setBackupMeta, "setBackupMeta");
+async function getGoogleAccessToken(env) {
+  const params = new URLSearchParams({
+    client_id: String(env.GOOGLE_CLIENT_ID || ""),
+    client_secret: String(env.GOOGLE_CLIENT_SECRET || ""),
+    refresh_token: String(env.GOOGLE_REFRESH_TOKEN || ""),
+    grant_type: "refresh_token"
+  });
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: params.toString()
+  });
+  if (!res.ok) throw new Error(`Google token request failed (${res.status})`);
+  const data = await res.json();
+  if (!data.access_token) throw new Error("Google token response missing access_token");
+  return data.access_token;
+}
+__name(getGoogleAccessToken, "getGoogleAccessToken");
+async function driveFindOrCreateBackupFolder(env, accessToken) {
+  const meta = await getBackupMeta(env);
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  if (meta.drive_folder_id) {
+    const check = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(meta.drive_folder_id)}?fields=id,trashed`, { headers });
+    if (check.ok) {
+      const info = await check.json();
+      if (info && info.id && !info.trashed) return info.id;
+    }
+  }
+  const q = encodeURIComponent("name = 'Merkoo Backups' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`, { headers });
+  if (listRes.ok) {
+    const list = await listRes.json();
+    if (list.files && list.files.length > 0) {
+      await setBackupMeta(env, { drive_folder_id: list.files[0].id });
+      return list.files[0].id;
+    }
+  }
+  const createRes = await fetch("https://www.googleapis.com/drive/v3/files?fields=id", {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Merkoo Backups", mimeType: "application/vnd.google-apps.folder" })
+  });
+  if (!createRes.ok) throw new Error(`Drive folder create failed (${createRes.status})`);
+  const folder = await createRes.json();
+  await setBackupMeta(env, { drive_folder_id: folder.id });
+  return folder.id;
+}
+__name(driveFindOrCreateBackupFolder, "driveFindOrCreateBackupFolder");
+async function driveUploadBackupFile(env, accessToken, folderId, fileName, jsonText) {
+  const boundary = `merkoo_backup_${Date.now()}`;
+  const metadata = JSON.stringify({ name: fileName, parents: [folderId] });
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${jsonText}\r\n--${boundary}--`;
+  const res = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": `multipart/related; boundary=${boundary}` },
+    body
+  });
+  if (!res.ok) throw new Error(`Drive upload failed (${res.status})`);
+  return res.json();
+}
+__name(driveUploadBackupFile, "driveUploadBackupFile");
+function tehranDateString(date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Tehran", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+}
+__name(tehranDateString, "tehranDateString");
+async function runDailyBackup(env) {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) {
+    return { ok: false, reason: "google_secrets_missing" };
+  }
+  try {
+    const sysStub = getBoardStub(env, "system_meta");
+    const regRes = await sysStub.fetch("https://do.internal/do/backup-registry", { method: "POST", body: JSON.stringify({}) });
+    const reg = regRes.ok ? await regRes.json() : { chats: [] };
+    const chatIds = Array.isArray(reg.chats) ? reg.chats : [];
+    const boards = {};
+    for (const cid of chatIds) {
+      const data = await loadBoardState(env, cid);
+      if (data) boards[cid] = data;
+    }
+    const now = new Date();
+    const payload = JSON.stringify({
+      app: "Merkoo",
+      version: APP_VERSION,
+      exported_at: now.toISOString(),
+      board_count: Object.keys(boards).length,
+      boards
+    }, null, 2);
+    const accessToken = await getGoogleAccessToken(env);
+    const folderId = await driveFindOrCreateBackupFolder(env, accessToken);
+    const fileName = `merkoo-backup-${tehranDateString(now)}.json`;
+    const uploaded = await driveUploadBackupFile(env, accessToken, folderId, fileName, payload);
+    await setBackupMeta(env, {
+      last_backup_at: now.toISOString(),
+      last_backup_file_id: uploaded.id || null,
+      last_backup_file_name: fileName,
+      last_backup_boards: Object.keys(boards).length,
+      last_backup_ok: true
+    });
+    return { ok: true, fileId: uploaded.id || null, boards: Object.keys(boards).length };
+  } catch (err) {
+    try {
+      await setBackupMeta(env, { last_backup_at: new Date().toISOString(), last_backup_ok: false, last_backup_error: String(err && err.message || err).slice(0, 300) });
+    } catch (e) {
+    }
+    return { ok: false, reason: String(err && err.message || err) };
+  }
+}
+__name(runDailyBackup, "runDailyBackup");
 // Safe data shaping for the Mini App client.
 function buildClientPayload(chatData, viewerId, sessionToken = null) {
   const isOwner = String(viewerId) === String(chatData.chat_id);
@@ -977,6 +1270,7 @@ function buildClientPayload(chatData, viewerId, sessionToken = null) {
     currency: chatData.currency,
     use_catalog: chatData.use_catalog,
     show_unit_badge: chatData.show_unit_badge,
+    auto_archive_old: chatData.auto_archive_old === true,
     partner_can_edit: chatData.partner_can_edit,
     cat_sort: chatData.cat_sort,
     item_sort_mode: chatData.item_sort_mode,
@@ -990,6 +1284,7 @@ function buildClientPayload(chatData, viewerId, sessionToken = null) {
     items: chatData.items,
     tasks: chatData.tasks,
     history: canEdit ? chatData.history.map(({ userId, ...event }) => event) : [],
+    archive: getUserArchive(chatData, viewerId),
   };
   if (sessionToken) {
     res.session_token = sessionToken;
@@ -1122,6 +1417,7 @@ var worker_default = {
       const currentUserEpoch = getExpectedUserEpoch(chatData, userId);
       const issuedSessionToken = authenticatedViaFreshInitData && !sessHeader && currentUserEpoch ? await createSessionToken(verifiedUser, authDateSec, chatId, currentUserEpoch, env.BOT_TOKEN) : null;
       if (body.action === "get") {
+        sweepOldDoneItems(chatData, new Date().toISOString().slice(0, 10));
         needsDoWrite = true;
         if (needsDoWrite) {
           const saved = await saveBoardState(env, chatData, userId, {
@@ -1218,6 +1514,13 @@ var worker_default = {
       }
       if (body.action === "set_show_unit_badge") {
         chatData.show_unit_badge = Boolean(body.show_unit_badge);
+        const ok = await saveBoardState(env, chatData, userId);
+        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        await syncPinnedMessage(chatData, env);
+        return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
+      }
+      if (body.action === "set_auto_archive_old") {
+        chatData.auto_archive_old = Boolean(body.auto_archive_old);
         const ok = await saveBoardState(env, chatData, userId);
         if (!ok) return jsonResponse({ error: t.permDenied }, 403);
         await syncPinnedMessage(chatData, env);
@@ -1371,7 +1674,8 @@ var worker_default = {
           price: finalPrice,
           category: finalCat,
           done: false,
-          bought_date: null
+          bought_date: null,
+          bought_by: null
         });
         recordHistory(chatData, {
           type: "added",
@@ -1439,24 +1743,68 @@ var worker_default = {
         });
       } else if (body.action === "toggle" && idx >= 0) {
         const item = chatData[targetKey][idx];
-        item.done = !item.done;
-        item.bought_date = item.done ? todayIso : null;
-        if (targetKey === "items" && item.category && chatData.categories.includes(item.category)) {
-          chatData.cat_updated_at[item.category] = Date.now();
+        if (!item.done) {
+          if (chatData.auto_archive_old === true) {
+            item.done = true;
+            item.bought_date = todayIso;
+            item.bought_by = userId;
+            if (targetKey === "items" && item.category && chatData.categories.includes(item.category)) {
+              chatData.cat_updated_at[item.category] = Date.now();
+            }
+            recordHistory(chatData, {
+              type: targetKey === "tasks" ? "completed" : "bought",
+              listType: body.listType,
+              title: item.title,
+              category: item.category || "",
+              count: item.count,
+              qty: item.qty || "",
+              unit: item.unit || "pcs",
+              price: item.price || 0,
+              user: userName,
+              userId: userId
+            });
+            chatData.selected_item = null;
+          } else {
+            const doneItem = chatData[targetKey].splice(idx, 1)[0];
+            doneItem.done = true;
+            doneItem.bought_date = todayIso;
+            if (targetKey === "items" && doneItem.category && chatData.categories.includes(doneItem.category)) {
+              chatData.cat_updated_at[doneItem.category] = Date.now();
+            }
+            archiveItemEntry(chatData, userId, userName, targetKey === "items" ? "purchases" : "tasks", doneItem, todayIso);
+            recordHistory(chatData, {
+              type: targetKey === "tasks" ? "completed" : "bought",
+              listType: body.listType,
+              title: doneItem.title,
+              category: doneItem.category || "",
+              count: doneItem.count,
+              qty: doneItem.qty || "",
+              unit: doneItem.unit || "pcs",
+              price: doneItem.price || 0,
+              user: userName,
+              userId: userId
+            });
+            chatData.selected_item = null;
+          }
+        } else {
+          item.done = false;
+          item.bought_date = null;
+          item.bought_by = null;
+          recordHistory(chatData, {
+            type: targetKey === "tasks" ? "reopened" : "unbought",
+            listType: body.listType,
+            title: item.title,
+            category: item.category || "",
+            count: item.count,
+            qty: item.qty || "",
+            unit: item.unit || "pcs",
+            price: item.price || 0,
+            user: userName,
+            userId: userId
+          });
         }
-        recordHistory(chatData, {
-          type: targetKey === "tasks" ? (item.done ? "completed" : "reopened") : (item.done ? "bought" : "unbought"),
-          listType: body.listType,
-          title: item.title,
-          category: item.category || "",
-          count: item.count,
-          qty: item.qty || "",
-          unit: item.unit || "pcs",
-          price: item.price || 0,
-          user: userName,
-          userId: userId
-        });
-      } else if (body.action === "delete" && idx >= 0) {
+        sweepOldDoneItems(chatData, todayIso);
+} else if (body.action === "delete" && idx >= 0) {
         const removed = chatData[targetKey].splice(idx, 1)[0];
         chatData.selected_item = null;
         recordHistory(chatData, {
@@ -1471,6 +1819,81 @@ var worker_default = {
           user: userName,
           userId: userId
         });
+      } else if (body.action === "archive" && idx >= 0) {
+        const archived = chatData[targetKey].splice(idx, 1)[0];
+        archiveItemEntry(chatData, userId, userName, targetKey === "items" ? "purchases" : "tasks", archived, archived.bought_date || todayIso);
+        chatData.selected_item = null;
+        recordHistory(chatData, {
+          type: "archived",
+          listType: body.listType,
+          title: archived.title,
+          category: archived.category || "",
+          count: archived.count,
+          qty: archived.qty || "",
+          unit: archived.unit || "pcs",
+          price: archived.price || 0,
+          user: userName,
+          userId: userId
+        });
+      } else if (body.action === "restore_archived" && body.archiveId) {
+        const kind = body.kind === "tasks" ? "tasks" : "purchases";
+        const entry = removeArchivedEntry(chatData, userId, kind, String(body.archiveId));
+        if (entry) {
+          const restoreKey = kind === "tasks" ? "tasks" : "items";
+          let newId = entry.id;
+          if (chatData[restoreKey].some((it) => it.id === newId)) newId = genShortId();
+          chatData[restoreKey].push({
+            id: newId,
+            title: entry.title,
+            qty: entry.qty || "",
+            count: entry.count ?? null,
+            unit: entry.unit || "pcs",
+            price: entry.price || 0,
+            category: entry.category || "",
+            done: false,
+            bought_date: null,
+            bought_by: null
+          });
+          recordHistory(chatData, {
+            type: "restored",
+            listType: restoreKey === "tasks" ? "tasks" : "shopping",
+            title: entry.title,
+            category: entry.category || "",
+            count: entry.count,
+            qty: entry.qty || "",
+            unit: entry.unit || "pcs",
+            price: entry.price || 0,
+            user: userName,
+            userId: userId
+          });
+        }
+      } else if (body.action === "delete_archived" && body.archiveId) {
+        const kind = body.kind === "tasks" ? "tasks" : "purchases";
+        const entry = removeArchivedEntry(chatData, userId, kind, String(body.archiveId));
+        if (entry) {
+          recordHistory(chatData, {
+            type: "archived_deleted",
+            listType: kind === "tasks" ? "tasks" : "shopping",
+            title: entry.title,
+            category: entry.category || "",
+            count: entry.count,
+            qty: entry.qty || "",
+            unit: entry.unit || "pcs",
+            price: entry.price || 0,
+            user: userName,
+            userId: userId
+          });
+        }
+      } else if (body.action === "clear_archive") {
+        const kind = body.kind === "tasks" ? "tasks" : body.kind === "all" ? "all" : "purchases";
+        // No history record: a bulk clear of your own archive is a personal
+        // maintenance action; the per-item events already live in history.
+        if ((kind === "all" || kind === "purchases") && chatData.archives[userId]) {
+          chatData.archives[userId].purchases = [];
+        }
+        if ((kind === "all" || kind === "tasks") && chatData.archives[userId]) {
+          chatData.archives[userId].tasks = [];
+        }
       } else if (body.action === "add_cat" && body.category) {
         const cleanCat = sanitizeText(body.category, 50);
         if (isSafeStringKey(cleanCat) && !chatData.categories.includes(cleanCat) && chatData.categories.length < 50) {
@@ -1635,23 +2058,66 @@ var worker_default = {
           return new Response("OK");
         }
         if (actionType === "tog") {
-          entry.done = !entry.done;
-          entry.bought_date = entry.done ? (/* @__PURE__ */ new Date()).toISOString().slice(0, 10) : null;
-          if (listPrefix === "s" && entry.category && chatData.categories.includes(entry.category)) {
-            chatData.cat_updated_at[entry.category] = Date.now();
+          const togToday = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+          if (!entry.done) {
+            if (chatData.auto_archive_old === true) {
+              entry.done = true;
+              entry.bought_date = togToday;
+              entry.bought_by = clickerId;
+              if (listPrefix === "s" && entry.category && chatData.categories.includes(entry.category)) {
+                chatData.cat_updated_at[entry.category] = Date.now();
+              }
+              recordHistory(chatData, {
+                type: listPrefix === "t" ? "completed" : "bought",
+                listType: listPrefix === "t" ? "tasks" : "shopping",
+                title: entry.title,
+                category: entry.category || "",
+                count: entry.count,
+                qty: entry.qty || "",
+                unit: entry.unit || "pcs",
+                price: entry.price || 0,
+                user: clickerName,
+                userId: clickerId
+              });
+            } else {
+              const doneEntry = targetList.splice(idx, 1)[0];
+              doneEntry.done = true;
+              doneEntry.bought_date = togToday;
+              if (listPrefix === "s" && doneEntry.category && chatData.categories.includes(doneEntry.category)) {
+                chatData.cat_updated_at[doneEntry.category] = Date.now();
+              }
+              archiveItemEntry(chatData, clickerId, clickerName, listPrefix === "t" ? "tasks" : "purchases", doneEntry, doneEntry.bought_date);
+              recordHistory(chatData, {
+                type: listPrefix === "t" ? "completed" : "bought",
+                listType: listPrefix === "t" ? "tasks" : "shopping",
+                title: doneEntry.title,
+                category: doneEntry.category || "",
+                count: doneEntry.count,
+                qty: doneEntry.qty || "",
+                unit: doneEntry.unit || "pcs",
+                price: doneEntry.price || 0,
+                user: clickerName,
+                userId: clickerId
+              });
+            }
+          } else {
+            entry.done = false;
+            entry.bought_date = null;
+            entry.bought_by = null;
+            recordHistory(chatData, {
+              type: listPrefix === "t" ? "reopened" : "unbought",
+              listType: listPrefix === "t" ? "tasks" : "shopping",
+              title: entry.title,
+              category: entry.category || "",
+              count: entry.count,
+              qty: entry.qty || "",
+              unit: entry.unit || "pcs",
+              price: entry.price || 0,
+              user: clickerName,
+              userId: clickerId
+            });
           }
-          recordHistory(chatData, {
-            type: listPrefix === "t" ? (entry.done ? "completed" : "reopened") : (entry.done ? "bought" : "unbought"),
-            listType: listPrefix === "t" ? "tasks" : "shopping",
-            title: entry.title,
-            category: entry.category || "",
-            count: entry.count,
-            qty: entry.qty || "",
-            unit: entry.unit || "pcs",
-            price: entry.price || 0,
-            user: clickerName,
-            userId: clickerId
-          });
+          sweepOldDoneItems(chatData, togToday);
           chatData.selected_item = null;
           await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: entry.title }, env);
         } else if (actionType === "del") {
@@ -1802,6 +2268,9 @@ var worker_default = {
       return new Response("OK");
     }
     return new Response(`Merkoo SaaS Bot & Mini App (${APP_VERSION} \u2014 Pure Durable Object Engine) is active! \u{1F680}`);
+  },
+  async scheduled(event, env, ctx) {
+    await runDailyBackup(env);
   }
 };
 export {
