@@ -4,7 +4,7 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // worker.js
 import { DurableObject } from "cloudflare:workers";
 import { getMiniAppHtml } from "./miniapp.js";
-var APP_VERSION = "v3.37.0";
+var APP_VERSION = "v3.39.2";
 var TRUSTED_WEBHOOK_ORIGIN = "https://merkoo.kiaashkan.workers.dev";
 var WALLET_ADDRESS = "UQB6Wphj-CHN1kSwU5fzgMUval6SdJljEhX-52q5qP-yKbTg";
 var ALLOWED_UNITS = ["pcs", "kg", "g", "pack", "tray", "bottle", "l"];
@@ -72,6 +72,62 @@ var MerkooBoardDO = class extends DurableObject {
       const current = (await this.ctx.storage.get("backup_meta")) || {};
       const merged = { ...current, ...(body.meta || {}) };
       await this.ctx.storage.put("backup_meta", merged);
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/agent-token-index-put") {
+      const hash = String(body.hash || "");
+      if (/^[a-f0-9]{64}$/.test(hash) && body.record && typeof body.record === "object") {
+        await this.ctx.storage.put("agent_token:" + hash, body.record);
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/agent-token-index-get") {
+      const hash = String(body.hash || "");
+      const record = /^[a-f0-9]{64}$/.test(hash) ? await this.ctx.storage.get("agent_token:" + hash) : null;
+      return new Response(JSON.stringify({ record: record || null }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/agent-token-index-delete") {
+      const hash = String(body.hash || "");
+      if (/^[a-f0-9]{64}$/.test(hash)) {
+        await this.ctx.storage.delete("agent_token:" + hash);
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/agent-api-get") {
+      const userId = String(body.userId || "");
+      const chatIdForAgent = String(body.chatId || "");
+      let record = null;
+      if (/^[0-9]{5,20}$/.test(userId)) {
+        record = await this.ctx.storage.get("agent_api:" + userId);
+        if (!record && userId === chatIdForAgent) {
+          record = await this.ctx.storage.get("agent_api");
+        }
+      }
+      return new Response(JSON.stringify({ record: record || null }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (url.pathname === "/do/agent-api-set") {
+      const userId = String(body.userId || "");
+      const chatIdForAgent = String(body.chatId || "");
+      if (/^[0-9]{5,20}$/.test(userId)) {
+        if (body.record && typeof body.record === "object") {
+          await this.ctx.storage.put("agent_api:" + userId, body.record);
+        } else {
+          await this.ctx.storage.delete("agent_api:" + userId);
+        }
+        if (userId === chatIdForAgent) {
+          await this.ctx.storage.delete("agent_api");
+        }
+      }
       return new Response(JSON.stringify({ ok: true }), {
         headers: { "Content-Type": "application/json" }
       });
@@ -230,6 +286,542 @@ async function saveBoardState(env, chatData, actorId, options = {}) {
   return Boolean(out && out.ok && !out.revoked);
 }
 __name(saveBoardState, "saveBoardState");
+
+// Agent API: one token per authorized user (owner or edit-permitted manager). The token can read the board,
+// add shopping items/tasks, and complete/reopen them. It cannot delete items,
+// read archives/history, manage partners, or change settings. Only the
+// SHA-256 hash is stored, outside board_data, so daily backups never carry it.
+async function doJsonRequest(env, name, path, body = {}) {
+  const stub = getBoardStub(env, name);
+  const res = await stub.fetch("https://do.internal" + path, {
+    method: "POST",
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
+}
+__name(doJsonRequest, "doJsonRequest");
+async function getAgentApiRecord(env, chatId, userId) {
+  const out = await doJsonRequest(env, `board_${chatId}`, "/do/agent-api-get", {
+    chatId: String(chatId),
+    userId: String(userId)
+  });
+  return out && out.record && typeof out.record === "object" ? out.record : null;
+}
+__name(getAgentApiRecord, "getAgentApiRecord");
+async function setAgentApiRecord(env, chatId, userId, record) {
+  const out = await doJsonRequest(env, `board_${chatId}`, "/do/agent-api-set", {
+    chatId: String(chatId),
+    userId: String(userId),
+    record: record || null
+  });
+  return Boolean(out && out.ok);
+}
+__name(setAgentApiRecord, "setAgentApiRecord");
+async function putAgentTokenIndex(env, hash, record) {
+  const out = await doJsonRequest(env, "system_meta", "/do/agent-token-index-put", { hash, record });
+  return Boolean(out && out.ok);
+}
+__name(putAgentTokenIndex, "putAgentTokenIndex");
+async function lookupAgentTokenIndex(env, hash) {
+  const out = await doJsonRequest(env, "system_meta", "/do/agent-token-index-get", { hash });
+  return out && out.record && typeof out.record === "object" ? out.record : null;
+}
+__name(lookupAgentTokenIndex, "lookupAgentTokenIndex");
+async function deleteAgentTokenIndex(env, hash) {
+  if (!hash) return true;
+  const out = await doJsonRequest(env, "system_meta", "/do/agent-token-index-delete", { hash });
+  return Boolean(out && out.ok);
+}
+__name(deleteAgentTokenIndex, "deleteAgentTokenIndex");
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(value)));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+__name(sha256Hex, "sha256Hex");
+function genAgentToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return "mrk_" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+__name(genAgentToken, "genAgentToken");
+function publicAgentApiStatus(record) {
+  if (!record || typeof record !== "object" || !record.hash) {
+    return { enabled: false, access: "read_write", endpoint_path: "/api/agent/v1/summary" };
+  }
+  return {
+    enabled: true,
+    access: "read_write",
+    endpoint_path: "/api/agent/v1/summary",
+    created_at: sanitizeNumber(record.created_at, 0, Date.now() + 864e5, 0) || null,
+    last_used_at: sanitizeNumber(record.last_used_at, 0, Date.now() + 864e5, 0) || null
+  };
+}
+__name(publicAgentApiStatus, "publicAgentApiStatus");
+async function createAgentApiToken(env, chatId, userId) {
+  const old = await getAgentApiRecord(env, chatId, userId);
+  const token = genAgentToken();
+  const hash = await sha256Hex(token);
+  const now = Date.now();
+  const record = { hash, user_id: String(userId), access: "read_write", created_at: now, last_used_at: 0 };
+  const indexed = await putAgentTokenIndex(env, hash, {
+    chat_id: String(chatId),
+    user_id: String(userId),
+    access: "read_write",
+    created_at: now,
+    last_used_at: 0
+  });
+  if (!indexed) return null;
+  const saved = await setAgentApiRecord(env, chatId, userId, record);
+  if (!saved) {
+    await deleteAgentTokenIndex(env, hash);
+    return null;
+  }
+  if (old && old.hash && old.hash !== hash) {
+    await deleteAgentTokenIndex(env, String(old.hash));
+  }
+  return { token, record };
+}
+__name(createAgentApiToken, "createAgentApiToken");
+async function revokeAgentApiToken(env, chatId, userId) {
+  const old = await getAgentApiRecord(env, chatId, userId);
+  const cleared = await setAgentApiRecord(env, chatId, userId, null);
+  if (old && old.hash) await deleteAgentTokenIndex(env, String(old.hash));
+  return cleared;
+}
+__name(revokeAgentApiToken, "revokeAgentApiToken");
+async function authenticateAgentApi(request, env) {
+  const authHeader = request.headers.get("Authorization") || "";
+  let token = "";
+  const bearer = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (bearer) token = bearer[1].trim();
+  else token = String(request.headers.get("X-API-Key") || "").trim();
+  if (!/^mrk_[a-f0-9]{64}$/.test(token)) return null;
+  const hash = await sha256Hex(token);
+  const indexed = await lookupAgentTokenIndex(env, hash);
+  if (!indexed || !isValidTelegramId(indexed.chat_id)) return null;
+  const chatId = String(indexed.chat_id);
+  const userId = isValidTelegramId(indexed.user_id) ? String(indexed.user_id) : chatId;
+  const record = await getAgentApiRecord(env, chatId, userId);
+  if (!record || !timingSafeEqualStr(String(record.hash || ""), hash)) return null;
+  return { chatId, userId, record, hash };
+}
+__name(authenticateAgentApi, "authenticateAgentApi");
+async function touchAgentApiRecord(env, auth) {
+  const now = Date.now();
+  if (auth.record.last_used_at && now - Number(auth.record.last_used_at) <= 3600000) return;
+  auth.record.last_used_at = now;
+  auth.record.user_id = auth.userId;
+  await Promise.all([
+    setAgentApiRecord(env, auth.chatId, auth.userId, auth.record),
+    putAgentTokenIndex(env, auth.hash, {
+      chat_id: auth.chatId,
+      user_id: auth.userId,
+      access: "read_write",
+      created_at: sanitizeNumber(auth.record.created_at, 0, now + 864e5, now),
+      last_used_at: now
+    })
+  ]);
+}
+__name(touchAgentApiRecord, "touchAgentApiRecord");
+function agentActorName(chatData, auth) {
+  if (String(auth.userId) === String(auth.chatId)) return "Agent API";
+  const partner = chatData.active_partners && chatData.active_partners[auth.userId];
+  const name = partner ? sanitizeText(partner.name || "", 80) : "";
+  return name ? `${name} (Agent API)` : "Agent API";
+}
+__name(agentActorName, "agentActorName");
+function agentJsonResponse(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Authorization, Content-Type, X-API-Key"
+    }
+  });
+}
+__name(agentJsonResponse, "agentJsonResponse");
+function agentItemView(item, list) {
+  return {
+    id: String(item.id),
+    list,
+    title: sanitizeText(item.title || "", 160),
+    category: item.category ? sanitizeText(item.category, 50) : null,
+    count: sanitizeCount(item.count),
+    unit: ALLOWED_UNITS.includes(item.unit) ? item.unit : "pcs",
+    note: sanitizeText(item.qty || "", 160),
+    status: item.done ? "done" : "pending",
+    done: Boolean(item.done),
+    due_date: list === "tasks" ? sanitizeOptionalIsoDate(item.due_date) : null,
+    bought_date: typeof item.bought_date === "string" ? item.bought_date : null
+  };
+}
+__name(agentItemView, "agentItemView");
+function agentReminderText(pendingShopping, pendingTasks, lang) {
+  const titles = (items) => {
+    const shown = items.slice(0, 5).map((item) => item.due_date ? `${item.title} (${item.due_date})` : item.title).join(lang === "fa" ? "، " : ", ");
+    const extra = items.length - 5;
+    if (extra <= 0) return shown;
+    return shown + (lang === "fa" ? ` و ${extra} مورد دیگر` : ` and ${extra} more`);
+  };
+  if (lang === "fa") {
+    if (!pendingShopping.length && !pendingTasks.length) return "خرید یا کار انجام‌نشده‌ای در مرکو نداری.";
+    const parts = [];
+    if (pendingShopping.length) parts.push(`${pendingShopping.length} خرید انجام‌نشده: ${titles(pendingShopping)}`);
+    if (pendingTasks.length) parts.push(`${pendingTasks.length} کار انجام‌نشده: ${titles(pendingTasks)}`);
+    return parts.join("؛ ");
+  }
+  if (!pendingShopping.length && !pendingTasks.length) return "You have no pending shopping items or tasks in Merkoo.";
+  const parts = [];
+  if (pendingShopping.length) parts.push(`${pendingShopping.length} pending shopping item(s): ${titles(pendingShopping)}`);
+  if (pendingTasks.length) parts.push(`${pendingTasks.length} pending task(s): ${titles(pendingTasks)}`);
+  return parts.join("; ");
+}
+__name(agentReminderText, "agentReminderText");
+function buildAgentSummary(chatData, url) {
+  const statusParam = ["pending", "done", "all"].includes(url.searchParams.get("status"))
+    ? url.searchParams.get("status")
+    : "pending";
+  const listParam = ["shopping", "tasks", "all"].includes(url.searchParams.get("list"))
+    ? url.searchParams.get("list")
+    : "all";
+  const shoppingAll = (chatData.items || []).map((item) => agentItemView(item, "shopping"));
+  const tasksAll = (chatData.tasks || []).map((item) => agentItemView(item, "tasks"));
+  const pendingShopping = shoppingAll.filter((item) => !item.done);
+  const pendingTasks = tasksAll.filter((item) => !item.done);
+  const filterStatus = (items) => statusParam === "all" ? items : items.filter((item) => item.status === statusParam);
+  const out = {
+    ok: true,
+    version: APP_VERSION,
+    generated_at: new Date().toISOString(),
+    access: "read_write",
+    categories: chatData.categories || [],
+    reminder: {
+      has_pending: pendingShopping.length + pendingTasks.length > 0,
+      shopping_pending_count: pendingShopping.length,
+      tasks_pending_count: pendingTasks.length,
+      message_fa: agentReminderText(pendingShopping, pendingTasks, "fa"),
+      message_en: agentReminderText(pendingShopping, pendingTasks, "en")
+    }
+  };
+  if (listParam === "all" || listParam === "shopping") {
+    out.shopping = {
+      pending_count: pendingShopping.length,
+      done_count: shoppingAll.length - pendingShopping.length,
+      items: filterStatus(shoppingAll)
+    };
+  }
+  if (listParam === "all" || listParam === "tasks") {
+    out.tasks = {
+      pending_count: pendingTasks.length,
+      done_count: tasksAll.length - pendingTasks.length,
+      items: filterStatus(tasksAll)
+    };
+  }
+  return out;
+}
+__name(buildAgentSummary, "buildAgentSummary");
+function agentOpenApiDocument(url) {
+  return {
+    openapi: "3.1.0",
+    info: { title: "Merkoo Agent API", version: APP_VERSION },
+    servers: [{ url: url.origin }],
+    paths: {
+      "/api/agent/v1/summary": {
+        get: {
+          summary: "Read pending shopping items and tasks for reminders",
+          parameters: [
+            { name: "status", in: "query", schema: { type: "string", enum: ["pending", "done", "all"], default: "pending" } },
+            { name: "list", in: "query", schema: { type: "string", enum: ["all", "shopping", "tasks"], default: "all" } }
+          ],
+          security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+          responses: { "200": { description: "Board summary with reminder text" }, "401": { description: "Invalid token" } }
+        }
+      },
+      "/api/agent/v1/items": {
+        post: {
+          summary: "Add a shopping item or task",
+          security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["list", "title"],
+                  properties: {
+                    list: { type: "string", enum: ["shopping", "tasks"] },
+                    title: { type: "string", maxLength: 160 },
+                    category: { type: "string", description: "Existing shopping folder; defaults to the first folder" },
+                    count: { type: ["number", "null"] },
+                    unit: { type: "string", enum: ALLOWED_UNITS },
+                    note: { type: "string", maxLength: 160 },
+                    due_date: { type: ["string", "null"], format: "date", description: "Optional task date (YYYY-MM-DD); tasks only" }
+                  }
+                }
+              }
+            }
+          },
+          responses: { "201": { description: "Created item" }, "400": { description: "Invalid item" }, "401": { description: "Invalid token" } }
+        }
+      },
+      "/api/agent/v1/items/{id}/complete": {
+        post: {
+          summary: "Mark a shopping item bought or a task completed",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+          requestBody: {
+            required: false,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { list: { type: "string", enum: ["shopping", "tasks"] } }
+                }
+              }
+            }
+          },
+          responses: { "200": { description: "Completed item" }, "401": { description: "Invalid token" }, "404": { description: "Item not found" } }
+        }
+      },
+      "/api/agent/v1/items/{id}/reopen": {
+        post: {
+          summary: "Mark a lingering done item pending again",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
+          responses: { "200": { description: "Reopened item" }, "401": { description: "Invalid token" }, "404": { description: "Item not found" } }
+        }
+      }
+    },
+    components: {
+      securitySchemes: {
+        bearerAuth: { type: "http", scheme: "bearer" },
+        apiKeyAuth: { type: "apiKey", in: "header", name: "X-API-Key" }
+      }
+    }
+  };
+}
+__name(agentOpenApiDocument, "agentOpenApiDocument");
+async function handleAgentApiRequest(request, url, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Authorization, Content-Type, X-API-Key",
+        "Access-Control-Max-Age": "86400"
+      }
+    });
+  }
+  if (url.pathname === "/api/agent/v1/openapi.json" && request.method === "GET") {
+    return agentJsonResponse(agentOpenApiDocument(url));
+  }
+  const clientIp = request.headers.get("CF-Connecting-IP") || "anon";
+  if (!checkBoundedRateLimit(ipRateLimitMap, 8e3, `agent_ip_${clientIp}`, 120, 6e4)) {
+    return agentJsonResponse({ ok: false, error: "rate_limited" }, 429);
+  }
+  const auth = await authenticateAgentApi(request, env);
+  if (!auth) return agentJsonResponse({ ok: false, error: "unauthorized" }, 401);
+  if (!checkBoundedRateLimit(boardRateLimitMap, 1e4, `agent_board_${auth.chatId}`, 180, 6e4)) {
+    return agentJsonResponse({ ok: false, error: "rate_limited" }, 429);
+  }
+  const rawStored = await loadBoardState(env, auth.chatId);
+  if (!rawStored) return agentJsonResponse({ ok: false, error: "board_not_found" }, 404);
+  const chatData = normalizeChatData(rawStored, auth.chatId);
+  if (!hasEditAccess(chatData, auth.userId)) {
+    return agentJsonResponse({ ok: false, error: "unauthorized" }, 401);
+  }
+  await touchAgentApiRecord(env, auth);
+  const actorName = agentActorName(chatData, auth);
+  const todayIso = tehranDateString(new Date());
+  if (sweepOldDoneItems(chatData, todayIso)) {
+    await saveBoardState(env, chatData, auth.userId);
+    await syncPinnedMessage(chatData, env);
+  }
+  if (url.pathname === "/api/agent/v1/summary" && request.method === "GET") {
+    return agentJsonResponse(buildAgentSummary(chatData, url));
+  }
+  if (url.pathname === "/api/agent/v1/items" && request.method === "POST") {
+    const body = await readBoundedJsonStream(request, MAX_BODY_BYTES);
+    if (!body) return agentJsonResponse({ ok: false, error: "invalid_json" }, 400);
+    const list = body.list === "tasks" ? "tasks" : body.list === "shopping" ? "shopping" : null;
+    if (!list) return agentJsonResponse({ ok: false, error: "invalid_list" }, 400);
+    const title = sanitizeText(body.title || "", 160);
+    if (!title) return agentJsonResponse({ ok: false, error: "title_required" }, 400);
+    const hasDueDate = body.due_date !== undefined && body.due_date !== null && String(body.due_date).trim() !== "";
+    if (hasDueDate && list !== "tasks") {
+      return agentJsonResponse({ ok: false, error: "due_date_tasks_only" }, 400);
+    }
+    const dueDate = hasDueDate ? sanitizeOptionalIsoDate(body.due_date) : null;
+    if (hasDueDate && !dueDate) {
+      return agentJsonResponse({ ok: false, error: "invalid_due_date" }, 400);
+    }
+    const targetKey = list === "tasks" ? "tasks" : "items";
+    if (chatData[targetKey].length >= 500) {
+      return agentJsonResponse({ ok: false, error: "list_full" }, 409);
+    }
+    let category = "";
+    let unit = ALLOWED_UNITS.includes(body.unit) ? body.unit : "pcs";
+    let price = 0;
+    if (list === "shopping") {
+      category = sanitizeText(body.category || "", 50);
+      if (category && !chatData.categories.includes(category)) {
+        return agentJsonResponse({ ok: false, error: "category_not_found", categories: chatData.categories }, 400);
+      }
+      if (!category) category = chatData.categories[0] || "";
+      if (!category) {
+        return agentJsonResponse({ ok: false, error: "category_required", categories: [] }, 400);
+      }
+      if (chatData.use_catalog) {
+        const match = findCatalogMatch(chatData.catalog, title);
+        if (match) {
+          price = sanitizeNumber(match.price, 0, MAX_PRICE_VAL, 0);
+          if ((!body.unit || body.unit === "pcs") && ALLOWED_UNITS.includes(match.unit)) unit = match.unit;
+        }
+      }
+      chatData.cat_updated_at[category] = Date.now();
+    }
+    const item = {
+      id: genShortId(),
+      title,
+      qty: sanitizeText(body.note || body.qty || "", 160),
+      count: sanitizeCount(body.count),
+      unit,
+      price,
+      category,
+      done: false,
+      due_date: dueDate,
+      bought_date: null,
+      bought_by: null
+    };
+    chatData[targetKey].push(item);
+    recordHistory(chatData, {
+      type: "added",
+      listType: list,
+      title,
+      category,
+      count: item.count,
+      qty: item.qty,
+      unit,
+      price,
+      user: actorName,
+      userId: auth.userId
+    });
+    const saved = await saveBoardState(env, chatData, auth.userId);
+    if (!saved) return agentJsonResponse({ ok: false, error: "save_failed" }, 500);
+    await syncPinnedMessage(chatData, env);
+    return agentJsonResponse({
+      ok: true,
+      item: agentItemView(item, list),
+      reminder: buildAgentSummary(chatData, new URL(url.origin + "/api/agent/v1/summary")).reminder
+    }, 201);
+  }
+  const actionMatch = url.pathname.match(/^\/api\/agent\/v1\/items\/([^/]+)\/(complete|reopen)$/);
+  if (actionMatch && request.method === "POST") {
+    const itemId = decodeURIComponent(actionMatch[1]);
+    const action = actionMatch[2];
+    const body = await readBoundedJsonStream(request, MAX_BODY_BYTES) || {};
+    const requestedList = body.list === "tasks" || url.searchParams.get("list") === "tasks"
+      ? "tasks"
+      : body.list === "shopping" || url.searchParams.get("list") === "shopping"
+        ? "shopping"
+        : null;
+    const candidates = requestedList ? [requestedList] : ["shopping", "tasks"];
+    let foundList = null;
+    let foundIndex = -1;
+    for (const list of candidates) {
+      const key = list === "tasks" ? "tasks" : "items";
+      const idx = chatData[key].findIndex((item) => String(item.id) === itemId);
+      if (idx >= 0) {
+        foundList = list;
+        foundIndex = idx;
+        break;
+      }
+    }
+    if (!foundList || foundIndex < 0) {
+      return agentJsonResponse({ ok: false, error: "item_not_found" }, 404);
+    }
+    const targetKey = foundList === "tasks" ? "tasks" : "items";
+    const item = chatData[targetKey][foundIndex];
+    if (action === "complete" && item.done) {
+      return agentJsonResponse({ ok: true, already_done: true, archived: false, item: agentItemView(item, foundList) });
+    }
+    if (action === "reopen" && !item.done) {
+      return agentJsonResponse({ ok: true, already_pending: true, item: agentItemView(item, foundList) });
+    }
+    let archived = false;
+    let resultItem = item;
+    if (action === "complete") {
+      if (chatData.auto_archive_old === true) {
+        item.done = true;
+        item.bought_date = todayIso;
+        item.bought_by = auth.userId;
+      } else {
+        resultItem = chatData[targetKey].splice(foundIndex, 1)[0];
+        resultItem.done = true;
+        resultItem.bought_date = todayIso;
+        archiveItemEntry(
+          chatData,
+          auth.userId,
+          actorName,
+          foundList === "tasks" ? "tasks" : "purchases",
+          resultItem,
+          todayIso
+        );
+        archived = true;
+      }
+      if (foundList === "shopping" && resultItem.category && chatData.categories.includes(resultItem.category)) {
+        chatData.cat_updated_at[resultItem.category] = Date.now();
+      }
+      chatData.selected_item = null;
+      recordHistory(chatData, {
+        type: foundList === "tasks" ? "completed" : "bought",
+        listType: foundList,
+        title: resultItem.title,
+        category: resultItem.category || "",
+        count: resultItem.count,
+        qty: resultItem.qty || "",
+        unit: resultItem.unit || "pcs",
+        price: resultItem.price || 0,
+        user: actorName,
+        userId: auth.userId
+      });
+    } else {
+      item.done = false;
+      item.bought_date = null;
+      item.bought_by = null;
+      recordHistory(chatData, {
+        type: foundList === "tasks" ? "reopened" : "unbought",
+        listType: foundList,
+        title: item.title,
+        category: item.category || "",
+        count: item.count,
+        qty: item.qty || "",
+        unit: item.unit || "pcs",
+        price: item.price || 0,
+        user: actorName,
+        userId: auth.userId
+      });
+    }
+    const saved = await saveBoardState(env, chatData, auth.userId);
+    if (!saved) return agentJsonResponse({ ok: false, error: "save_failed" }, 500);
+    await syncPinnedMessage(chatData, env);
+    return agentJsonResponse({
+      ok: true,
+      archived,
+      item: agentItemView(resultItem, foundList),
+      reminder: buildAgentSummary(chatData, new URL(url.origin + "/api/agent/v1/summary")).reminder
+    });
+  }
+  return agentJsonResponse({ ok: false, error: "not_found" }, 404);
+}
+__name(handleAgentApiRequest, "handleAgentApiRequest");
+
 // Bounded request controls and Telegram authentication primitives.
 function checkBoundedRateLimit(store, maxKeys, key, maxReqs = 60, windowMs = 6e4) {
   const now = Date.now();
@@ -483,6 +1075,19 @@ function sanitizeIsoDate(str) {
   return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 }
 __name(sanitizeIsoDate, "sanitizeIsoDate");
+function sanitizeOptionalIsoDate(str) {
+  const s = String(str || "").trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (year < 2000 || year > 2100) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
+  return s;
+}
+__name(sanitizeOptionalIsoDate, "sanitizeOptionalIsoDate");
 function escapeHtml(str) {
   return String(str || "").replace(/[&<>"']/g, (m) => ({
     "&": "&amp;",
@@ -553,6 +1158,7 @@ function sanitizeArchiveEntry(e) {
     unit: ALLOWED_UNITS.includes(e.unit) ? e.unit : "pcs",
     price: sanitizeNumber(e.price, 0, MAX_PRICE_VAL, 0),
     category: sanitizeText(e.category || "", 50),
+    due_date: sanitizeOptionalIsoDate(e.due_date),
     date: sanitizeIsoDate(e.date || ""),
     done: e.done === false ? false : true,
     archived_at: sanitizeNumber(e.archived_at, 0, Date.now() + 864e5, 0),
@@ -678,6 +1284,7 @@ function normalizeChatData(chatData, chatId) {
   if (!Array.isArray(chatData.items)) chatData.items = [];
   chatData.items.forEach((it) => {
     if (!it.id) it.id = genShortId();
+    it.due_date = null;
     it.count = sanitizeCount(it.count);
     it.price = sanitizeNumber(it.price, 0, MAX_PRICE_VAL, 0);
     it.unit = ALLOWED_UNITS.includes(it.unit) ? it.unit : "pcs";
@@ -685,6 +1292,7 @@ function normalizeChatData(chatData, chatId) {
   if (!Array.isArray(chatData.tasks)) chatData.tasks = [];
   chatData.tasks.forEach((tk) => {
     if (!tk.id) tk.id = genShortId();
+    tk.due_date = sanitizeOptionalIsoDate(tk.due_date);
   });
   if (!Array.isArray(chatData.history)) {
     chatData.history = [];
@@ -746,6 +1354,7 @@ function archiveItemEntry(chatData, userId, userName, kind, item, dateStr) {
     unit: item.unit || "pcs",
     price: item.price || 0,
     category: item.category || "",
+    due_date: kind === "tasks" ? sanitizeOptionalIsoDate(item.due_date) : null,
     done: item.done === true,
     date: sanitizeIsoDate(dateStr || ""),
     archived_at: Date.now(),
@@ -941,7 +1550,9 @@ function formatItemLine(entry, lang = "fa", isShop = true, showUnitBadge = true,
     unitHtml = ` <code>[${cnt} ${escapeHtml(uLbl)}]</code>`;
   }
   const noteHtml = entry.qty && entry.qty.trim() ? ` <code>(${escapeHtml(entry.qty.trim())})</code>` : "";
-  return `${mark}${icon} ${nameHtml}${unitHtml}${noteHtml}`;
+  const dueDate = !isShop ? sanitizeOptionalIsoDate(entry.due_date) : null;
+  const dueHtml = dueDate ? ` \u{1F4C5} <code>${escapeHtml(dueDate)}</code>` : "";
+  return `${mark}${icon} ${nameHtml}${unitHtml}${noteHtml}${dueHtml}`;
 }
 __name(formatItemLine, "formatItemLine");
 async function renderTelegramMessage(chatData, env) {
@@ -1255,7 +1866,7 @@ async function runDailyBackup(env) {
 }
 __name(runDailyBackup, "runDailyBackup");
 // Safe data shaping for the Mini App client.
-function buildClientPayload(chatData, viewerId, sessionToken = null) {
+function buildClientPayload(chatData, viewerId, sessionToken = null, extra = null) {
   const isOwner = String(viewerId) === String(chatData.chat_id);
   const canEdit = hasEditAccess(chatData, viewerId);
   const safePartnersForOwner = {};
@@ -1289,6 +1900,7 @@ function buildClientPayload(chatData, viewerId, sessionToken = null) {
   if (sessionToken) {
     res.session_token = sessionToken;
   }
+  if (extra && typeof extra === "object") Object.assign(res, extra);
   return res;
 }
 __name(buildClientPayload, "buildClientPayload");
@@ -1330,6 +1942,9 @@ var worker_default = {
           "Content-Security-Policy": `default-src 'self' https://telegram.org https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; script-src 'self' 'nonce-${cspNonce}' https://telegram.org https://cdn.jsdelivr.net; img-src 'self' data: https://api.qrserver.com; connect-src 'self'; frame-ancestors https://web.telegram.org https://*.telegram.org;`
         }
       });
+    }
+    if (url.pathname.startsWith("/api/agent/v1/")) {
+      return handleAgentApiRequest(request, url, env);
     }
     if (url.pathname === "/api/list" && request.method === "POST") {
       const reqOrigin = request.headers.get("Origin");
@@ -1436,7 +2051,27 @@ var worker_default = {
           analytics.unique_visitors.push(userId);
         }
         analytics.last_visit_at = Date.now();
-        return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
+        const agentExtra = hasEditAccess(chatData, userId)
+          ? { agent_api: publicAgentApiStatus(await getAgentApiRecord(env, chatId, userId)) }
+          : null;
+        return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken, agentExtra));
+      }
+      if (body.action === "create_agent_token" || body.action === "revoke_agent_token") {
+        if (!hasEditAccess(chatData, userId)) {
+          return jsonResponse({ error: t.permDenied }, 403);
+        }
+        if (body.action === "create_agent_token") {
+          const created = await createAgentApiToken(env, chatId, userId);
+          if (!created) return jsonResponse({ error: "Agent token could not be created." }, 500);
+          return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken, {
+            agent_api: publicAgentApiStatus(created.record),
+            agent_api_token: created.token
+          }));
+        }
+        await revokeAgentApiToken(env, chatId, userId);
+        return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken, {
+          agent_api: publicAgentApiStatus(null)
+        }));
       }
       if (["set_partner_access", "remove_partner", "unblock_partner", "rotate_invite", "set_chat_buttons", "set_lang", "wipe_all", "clear_history"].includes(body.action)) {
         if (userId !== chatId) {
@@ -1444,16 +2079,19 @@ var worker_default = {
         }
         let blockUid = null;
         let unblockUid = null;
+        let revokeAgentUid = null;
         if (body.action === "set_partner_access") {
           const targetUid = String(body.targetUid || "");
           if (isValidTelegramId(targetUid) && Object.hasOwn(chatData.active_partners, targetUid)) {
             chatData.active_partners[targetUid].can_edit = Boolean(body.allowed);
             chatData.active_partners[targetUid].auth_epoch = genRandom128BitHex();
+            if (!body.allowed) revokeAgentUid = targetUid;
           }
         } else if (body.action === "remove_partner") {
           const targetUid = String(body.targetUid || "");
           if (isValidTelegramId(targetUid)) {
             blockUid = targetUid;
+            revokeAgentUid = targetUid;
             delete chatData.active_partners[targetUid];
             if (!chatData.blocked_partners.includes(targetUid)) {
               chatData.blocked_partners.push(targetUid);
@@ -1492,6 +2130,7 @@ var worker_default = {
           blockUid,
           unblockUid
         });
+        if (revokeAgentUid) await revokeAgentApiToken(env, chatId, revokeAgentUid);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
@@ -1664,6 +2303,14 @@ var worker_default = {
           }
           chatData.cat_updated_at[finalCat] = Date.now();
         }
+        const hasDueDate = body.due_date !== undefined && body.due_date !== null && String(body.due_date).trim() !== "";
+        if (hasDueDate && targetKey !== "tasks") {
+          return jsonResponse({ error: "due_date_tasks_only" }, 400);
+        }
+        const dueDate = hasDueDate ? sanitizeOptionalIsoDate(body.due_date) : null;
+        if (hasDueDate && !dueDate) {
+          return jsonResponse({ error: "invalid_due_date" }, 400);
+        }
         const newCount = sanitizeCount(body.count);
         chatData[targetKey].push({
           id: genShortId(),
@@ -1674,6 +2321,7 @@ var worker_default = {
           price: finalPrice,
           category: finalCat,
           done: false,
+          due_date: dueDate,
           bought_date: null,
           bought_by: null
         });
@@ -1851,6 +2499,7 @@ var worker_default = {
             price: entry.price || 0,
             category: entry.category || "",
             done: false,
+            due_date: kind === "tasks" ? sanitizeOptionalIsoDate(entry.due_date) : null,
             bought_date: null,
             bought_by: null
           });
@@ -2207,7 +2856,7 @@ var worker_default = {
           if (line.startsWith("!") || /^task:/i.test(line)) {
             const cleanTask = sanitizeText(line.replace(/^(!|task:\s*)/i, ""), 160);
             if (cleanTask && chatData.tasks.length < 500) {
-              chatData.tasks.push({ id: genShortId(), title: cleanTask, qty: "", done: false, bought_date: null });
+              chatData.tasks.push({ id: genShortId(), title: cleanTask, qty: "", done: false, due_date: null, bought_date: null });
               recordHistory(chatData, {
                 type: "added",
                 listType: "tasks",

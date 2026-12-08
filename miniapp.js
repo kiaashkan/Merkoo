@@ -251,6 +251,34 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     .form-grid-meta { display: grid; grid-template-columns: minmax(64px, 22%) minmax(84px, 28%) minmax(0, 1fr); gap: 8px; width: 100%; }
     .form-grid-meta.no-price-mode { grid-template-columns: minmax(80px, 35%) minmax(0, 1fr); }
     .form-grid-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; width: 100%; }
+    .task-date-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; }
+    .task-date-row label { grid-column: 1 / -1; font-size: 0.8rem; font-weight: 750; color: var(--muted); }
+    .task-date-clear { height: 48px; padding: 0 14px; border-radius: 15px; background: var(--btn-bg); color: var(--muted); font-size: 0.82rem; font-weight: 800; white-space: nowrap; }
+    .date-picker-input { cursor: pointer; text-align: center; font-variant-numeric: tabular-nums; }
+    .task-date-trigger { height: 48px; width: 100%; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--field); border: 1.5px solid transparent; border-radius: var(--r-md); color: var(--text); font-size: 0.92rem; font-weight: 750; text-align: start; transition: border-color 0.18s, background 0.18s, box-shadow 0.18s; }
+    .task-date-trigger:active { border-color: var(--tint); background: var(--card); box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--tint) 14%, transparent); }
+    .task-date-trigger .task-date-placeholder { color: var(--muted); opacity: 0.75; }
+    .task-date-trigger-icon { flex: 0 0 auto; font-size: 1.05rem; }
+    .modal-backdrop.calendar-backdrop { z-index: 500; align-items: center; padding: 18px; }
+    .modal.calendar-modal { width: min(100%, 340px); max-width: 340px; padding: 14px; gap: 9px; background: var(--card); border: 1px solid var(--border); border-radius: 24px; box-shadow: var(--menu-shadow); animation: popIn 0.2s var(--ease); }
+    .modal.calendar-modal::before { display: none; }
+    .calendar-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) 36px; align-items: center; gap: 8px; }
+    .calendar-nav { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 12px; background: var(--btn-bg); color: var(--text); font-size: 1.2rem; line-height: 1; direction: ltr; }
+    .calendar-nav:active { transform: scale(0.94); }
+    .calendar-title-wrap { min-width: 0; text-align: center; }
+    .calendar-month-title { font-size: 0.98rem; font-weight: 900; line-height: 1.35; }
+    .calendar-selected-label { display: none; margin-top: 2px; color: var(--muted); font-size: 0.78rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+    .calendar-weekday { padding: 2px 0 4px; text-align: center; color: var(--muted); font-size: 0.72rem; font-weight: 850; }
+    .calendar-day { height: 38px; min-height: 38px; display: grid; place-items: center; border-radius: 11px; background: transparent; color: var(--text); font-size: 0.86rem; font-weight: 750; font-variant-numeric: tabular-nums; transition: background 0.15s, color 0.15s, transform 0.12s var(--ease); }
+    .calendar-day:active { transform: scale(0.92); }
+    .calendar-day.outside { color: var(--muted); opacity: 0.38; }
+    .calendar-day.today { box-shadow: inset 0 0 0 1.5px var(--tint); color: var(--tint); }
+    .calendar-day.selected { background: var(--tint); color: var(--tint-fg); box-shadow: none; }
+    .calendar-footer { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+    .calendar-footer button { height: 40px; border-radius: 12px; background: var(--btn-bg); color: var(--text); font-size: 0.84rem; font-weight: 850; }
+    .calendar-footer button:active { transform: scale(0.97); }
+    .calendar-footer .calendar-today-btn { background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
 
     /* ---------- Fields ---------- */
     input, select {
@@ -264,8 +292,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       border-color: var(--tint); background: var(--card);
       box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--tint) 14%, transparent);
     }
-    input[type="date"] { color-scheme: light; }
-    html.dark input[type="date"], html.dark select { color-scheme: dark; }
+    html.dark select { color-scheme: dark; }
     .center-inp { text-align: center; }
     .field-group { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
     .field-label { font-size: 0.8rem; font-weight: 750; color: var(--muted); }
@@ -571,6 +598,22 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     .setting-row-info { min-width: 0; }
     .setting-row-title { font-size: 0.89rem; font-weight: 700; line-height: 1.65; }
     .setting-row-desc { display: block; font-size: 0.72rem; color: var(--muted); font-weight: 600; margin-top: 3px; line-height: 1.6; }
+    .agent-api-status { font-size: 0.8rem; font-weight: 750; color: var(--muted); line-height: 1.7; }
+    .agent-api-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+    .agent-api-input-row { display: flex; gap: 8px; min-width: 0; }
+    .agent-api-input {
+      flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px;
+      direction: ltr; text-align: left; font-family: ui-monospace, monospace; font-size: 0.72rem;
+      background: var(--folder-bg); color: var(--text); border: 1px solid var(--border); border-radius: 13px;
+    }
+    .agent-api-copy-btn {
+      flex: 0 0 auto; height: 44px; padding: 0 14px; border-radius: 13px;
+      background: var(--btn-bg); color: var(--text); font-size: 0.8rem; font-weight: 800;
+    }
+    .agent-api-token-box[hidden] { display: none !important; }
+    .agent-api-actions { display: flex; gap: 8px; }
+    .agent-api-actions .secondary-btn { flex: 1 1 0; width: auto; }
+    .agent-api-actions .danger-btn { flex: 1 1 0; height: 48px; border-radius: 15px; }
     .seg-group {
       display: flex; gap: 3px; padding: 3px;
       background: var(--folder-bg); border-radius: 14px;
@@ -825,7 +868,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     <main class="main-content">
       <div class="budget-bar" id="budgetBar">
         <div class="budget-summary" data-act="toggle-date-filter"><div class="budget-stats"><span class="stat-chip spent" id="lblTotalSpent">\u{1F7E2} \u062E\u0631\u062C\u200C\u0634\u062F\u0647: 0</span><span class="stat-chip pending" id="lblTotalPending">\u{1F534} \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F: 0</span></div><span class="filter-toggle-btn" id="lblDateRangeBtn">\u{1F4C5} \u0641\u06CC\u0644\u062A\u0631 \u25BE</span></div>
-        <div class="date-filter-panel" id="dateFilterPanel"><div class="quick-date-btns"><button type="button" class="q-btn active" id="qBtnMonth" data-act="quick-date" data-val="month">\u0627\u06CC\u0646 \u0645\u0627\u0647</button><button type="button" class="q-btn" id="qBtnAll" data-act="quick-date" data-val="all">\u0647\u0645\u0647 \u062A\u0627\u0631\u06CC\u062E\u200C\u0647\u0627</button></div><div class="date-row"><span id="lblFromDate">\u0627\u0632:</span><input type="date" id="filterStartDate" /><span id="lblToDate">\u062A\u0627:</span><input type="date" id="filterEndDate" /></div><div class="months-breakdown-title" id="lblMonthsTitle">\u{1F4CA} \u0644\u06CC\u0633\u062A \u0645\u0627\u0647\u200C\u0647\u0627 (\u0645\u062C\u0645\u0648\u0639 \u062E\u0631\u06CC\u062F \u0647\u0631 \u0645\u0627\u0647):</div><div class="months-grid" id="monthsBreakdownGrid"></div></div>
+        <div class="date-filter-panel" id="dateFilterPanel"><div class="quick-date-btns"><button type="button" class="q-btn active" id="qBtnMonth" data-act="quick-date" data-val="month">\u0627\u06CC\u0646 \u0645\u0627\u0647</button><button type="button" class="q-btn" id="qBtnAll" data-act="quick-date" data-val="all">\u0647\u0645\u0647 \u062A\u0627\u0631\u06CC\u062E\u200C\u0647\u0627</button></div><div class="date-row"><span id="lblFromDate">\u0627\u0632:</span><input type="text" id="filterStartDate" class="date-picker-input" readonly data-act="open-date-picker" data-target="filterStartDate" placeholder="—" /><span id="lblToDate">\u062A\u0627:</span><input type="text" id="filterEndDate" class="date-picker-input" readonly data-act="open-date-picker" data-target="filterEndDate" placeholder="—" /></div><div class="months-breakdown-title" id="lblMonthsTitle">\u{1F4CA} \u0644\u06CC\u0633\u062A \u0645\u0627\u0647\u200C\u0647\u0627 (\u0645\u062C\u0645\u0648\u0639 \u062E\u0631\u06CC\u062F \u0647\u0631 \u0645\u0627\u0647):</div><div class="months-grid" id="monthsBreakdownGrid"></div></div>
       </div>
       <div class="board-heading">
         <div class="board-heading-title"><span class="board-heading-icon"><svg id="boardHeadingIcon" viewBox="0 0 24 24"><path d="M3 3h18l-1.6 18H4.6L3 3Zm4 4v2h10V7H7Zm0 5v2h7v-2H7Z"/></svg></span><div><h1 id="boardTitle">\u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F</h1><span class="board-caption" id="boardCount">0</span></div><div class="brand-actions"><button type="button" class="brand-action" id="btnOpenCatalog" data-act="open-catalog" title="Price database" aria-label="Price database"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 12.1 12 20.8a1.7 1.7 0 0 1-2.4 0L2.5 13.7V3.5h10.2l8 8a.4.4 0 0 1 0 .6Z"/><circle cx="7.4" cy="7.4" r="1.7"/></svg><span id="lblNavCatalog">\u0642\u06CC\u0645\u062A</span></button><a class="brand-action" id="myOwnBotBtn" href="https://t.me/${safeBotUser}?start=welcome" style="display:none;" title="My List" aria-label="My List"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 14 5H10l2-3ZM5 7h14a3 3 0 0 1 3 3v7a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4v-7a3 3 0 0 1 3-3Z"/><circle cx="8.5" cy="12" r="1.2"/><circle cx="15.5" cy="12" r="1.2"/></svg><span id="lblNavBot">\u0631\u0628\u0627\u062A</span></a></div></div>
@@ -837,6 +880,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
               <div class="form-heading"><strong id="lblFormHeading">\u0645\u0648\u0631\u062F \u062C\u062F\u06CC\u062F</strong><button type="button" class="form-close" data-act="toggle-add-form" aria-label="Close">\u2715</button></div>
               <div class="form-grid-top" id="formTopRow"><input type="text" id="newItem" maxlength="160" autocomplete="off" /><div class="custom-dd" id="dd_newCategory"></div></div>
               <div class="form-grid-meta" id="shopMetaRow"><input type="number" id="newCount" class="center-inp" min="0.01" max="1000000" step="any" placeholder="\u0645\u0642\u062F\u0627\u0631 (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)" /><div class="custom-dd" id="dd_newUnit"></div><input type="number" id="newPrice" min="0" max="1000000000000" step="any" placeholder="\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)" /></div>
+              <div class="task-date-row" id="taskDateRow" style="display:none;"><label id="lblTaskDate">📅 تاریخ کار (اختیاری)</label><input type="hidden" id="newTaskDate" /><button type="button" class="task-date-trigger" id="taskDateTrigger" data-act="open-date-picker" data-target="newTaskDate"><span id="lblTaskDateValue" class="task-date-placeholder">انتخاب تاریخ</span><span class="task-date-trigger-icon">📅</span></button><button type="button" class="task-date-clear" id="btnClearTaskDate" data-act="clear-task-date">پاک کردن</button></div>
               <div class="form-grid-bottom"><input type="text" id="newQty" maxlength="160" autocomplete="off" /><button type="button" class="add-btn" id="btnAdd" data-act="add-item">\u0627\u0641\u0632\u0648\u062F\u0646</button></div>
             </div>
           </div>
@@ -851,6 +895,24 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       </div>
     </main>
   </div>
+  <!-- Themed Date Picker Modal -->
+  <div class="modal-backdrop calendar-backdrop" id="datePickerModal" dir="ltr">
+    <div class="modal calendar-modal">
+      <div class="calendar-head">
+        <button type="button" class="calendar-nav" id="btnCalendarPrev" data-act="date-picker-prev" aria-label="Previous month">‹</button>
+        <div class="calendar-title-wrap"><div class="calendar-month-title" id="calendarMonthTitle"></div><div class="calendar-selected-label" id="calendarSelectedLabel"></div></div>
+        <button type="button" class="calendar-nav" id="btnCalendarNext" data-act="date-picker-next" aria-label="Next month">›</button>
+      </div>
+      <div class="calendar-weekdays" id="calendarWeekdays"></div>
+      <div class="calendar-grid" id="calendarGrid"></div>
+      <div class="calendar-footer">
+        <button type="button" id="btnCalendarClear" data-act="date-picker-clear">Clear</button>
+        <button type="button" class="calendar-today-btn" id="btnCalendarToday" data-act="date-picker-today">Today</button>
+        <button type="button" id="btnCalendarClose" data-act="date-picker-close">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Rename Category Modal -->
   <div class="modal-backdrop" id="renameCatModal">
     <div class="modal" style="max-width:380px;">
@@ -902,8 +964,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
               <div class="archive-chips" id="historyTypeChips"></div>
             </div>
             <div class="history-date-range" id="historyDateRange">
-              <label class="history-date-field"><span id="lblHistoryFrom">از</span><input type="date" id="historyDateFrom" /></label>
-              <label class="history-date-field"><span id="lblHistoryTo">تا</span><input type="date" id="historyDateTo" /></label>
+              <label class="history-date-field"><span id="lblHistoryFrom">از</span><input type="text" id="historyDateFrom" class="date-picker-input" readonly data-act="open-date-picker" data-target="historyDateFrom" placeholder="—" /></label>
+              <label class="history-date-field"><span id="lblHistoryTo">تا</span><input type="text" id="historyDateTo" class="date-picker-input" readonly data-act="open-date-picker" data-target="historyDateTo" placeholder="—" /></label>
             </div>
             <div class="history-toolbar-footer">
               <span id="historyResultCount"></span>
@@ -951,8 +1013,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
           <div class="archive-chips" id="archiveCategoryChips"></div>
         </div>
         <div class="history-date-range" id="archiveDateRange">
-          <label class="history-date-field"><span id="lblArchiveFrom">از</span><input type="date" id="archiveDateFrom" /></label>
-          <label class="history-date-field"><span id="lblArchiveTo">تا</span><input type="date" id="archiveDateTo" /></label>
+          <label class="history-date-field"><span id="lblArchiveFrom">از</span><input type="text" id="archiveDateFrom" class="date-picker-input" readonly data-act="open-date-picker" data-target="archiveDateFrom" placeholder="—" /></label>
+          <label class="history-date-field"><span id="lblArchiveTo">تا</span><input type="text" id="archiveDateTo" class="date-picker-input" readonly data-act="open-date-picker" data-target="archiveDateTo" placeholder="—" /></label>
         </div>
         <div class="history-toolbar-footer">
           <span id="archiveResultCount"></span>
@@ -1141,6 +1203,30 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         </div>
       </div>
 
+      <div class="settings-card" id="settingsAgentApiCard" style="display:none;">
+        <div class="settings-card-header" id="hdrAgentApi">🤖 اتصال ایجنت (API)</div>
+        <span class="setting-row-desc" id="lblAgentApiDesc"></span>
+        <div class="agent-api-status" id="agentApiStatus"></div>
+        <div class="agent-api-field">
+          <span class="setting-label" id="lblAgentApiEndpoint">آدرس API</span>
+          <div class="agent-api-input-row">
+            <input class="agent-api-input" id="agentApiEndpoint" type="text" readonly>
+            <button type="button" class="agent-api-copy-btn" id="btnCopyAgentEndpoint" data-act="copy-agent-endpoint">کپی آدرس</button>
+          </div>
+        </div>
+        <div class="agent-api-field agent-api-token-box" id="agentApiTokenBox" hidden>
+          <span class="setting-label" id="lblAgentApiToken">توکن جدید</span>
+          <div class="agent-api-input-row">
+            <input class="agent-api-input" id="agentApiTokenValue" type="text" readonly>
+            <button type="button" class="agent-api-copy-btn" id="btnCopyAgentToken" data-act="copy-agent-token">کپی توکن</button>
+          </div>
+        </div>
+        <div class="agent-api-actions">
+          <button type="button" class="secondary-btn" id="btnCreateAgentToken" data-act="create-agent-token">ساخت توکن ایجنت</button>
+          <button type="button" class="danger-btn" id="btnRevokeAgentToken" data-act="revoke-agent-token">باطل کردن توکن</button>
+        </div>
+      </div>
+
       <div class="settings-card" id="ownerSettingsCard" style="display:none;">
         <div class="settings-card-header" id="hdrOwnerSection">\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646</div>
 
@@ -1300,7 +1386,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         navShop: "\u062E\u0631\u06CC\u062F", navTasks: "\u06A9\u0627\u0631\u0647\u0627", navPrices: "\u0642\u06CC\u0645\u062A", navHistory: "\u062A\u0627\u0631\u06CC\u062E\u0686\u0647", navArchive: "\u0622\u0631\u0634\u06CC\u0648", navBot: "\u0631\u0628\u0627\u062A", navSettings: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A",
         add: "\u0627\u0641\u0632\u0648\u062F\u0646", itemPh: "\u0646\u0627\u0645 \u0645\u062D\u0635\u0648\u0644", taskPh: "\u0639\u0646\u0648\u0627\u0646 \u06A9\u0627\u0631 \u0627\u0646\u062C\u0627\u0645\u06CC",
         countPh: "\u0645\u0642\u062F\u0627\u0631 (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", priceAutoPh: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", priceManualPh: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)",
-        qtyPh: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", allCats: "\u0647\u0645\u0647 \u067E\u0648\u0634\u0647\u200C\u0647\u0627",
+        qtyPh: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", taskDateOptional: "📅 تاریخ کار (اختیاری)", taskDate: "تاریخ کار: ", clearDate: "پاک کردن", chooseDate: "انتخاب تاریخ", today: "امروز", close: "بستن", allCats: "\u0647\u0645\u0647 \u067E\u0648\u0634\u0647\u200C\u0647\u0627",
         noCategoryOpt: "\u2795 \u0633\u0627\u062E\u062A \u067E\u0648\u0634\u0647",
         catRequiredAlert: "\u26A0\uFE0F \u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u06CC\u06A9 \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC (\u067E\u0648\u0634\u0647) \u0628\u0633\u0627\u0632\u06CC\u062F \u0648 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F!",
         sortBtn: "\u0645\u0631\u062A\u0628\u200C\u0633\u0627\u0632\u06CC \u067E\u0648\u0634\u0647\u200C\u0647\u0627", sortList: "\u0645\u0631\u062A\u0628\u200C\u0633\u0627\u0632\u06CC \u0644\u06CC\u0633\u062A", sortPendingFirst: "\u062E\u0631\u06CC\u062F\u0646\u0634\u062F\u0647\u200C\u0647\u0627 \u0628\u0627\u0644\u0627\u060C \u0627\u0646\u062C\u0627\u0645\u200C\u0634\u062F\u0647\u200C\u0647\u0627 \u067E\u0627\u06CC\u06CC\u0646", sortManual: "\u062A\u0631\u062A\u06CC\u0628 \u0645\u062D\u0641\u0648\u0638\u200C\u0634\u062F\u0647", newCatShort: "\u067E\u0648\u0634\u0647",
@@ -1323,7 +1409,24 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         useCatTitle: "\u0628\u0627\u0646\u06A9 \u0642\u06CC\u0645\u062A \u0648 \u0645\u062D\u0627\u0633\u0628\u0647 \u0628\u0648\u062F\u062C\u0647",
         showUnitsTitle: "\u0646\u0645\u0627\u06CC\u0634 \u062A\u06AF \u0645\u0642\u062F\u0627\u0631 \u0648 \u0648\u0627\u062D\u062F (\u0645\u062B\u0644 \u06F1 \u06A9\u06CC\u0644\u0648 / \u06F1 \u0639\u062F\u062F)", hdrAutoArchive: "\u{1F5C4}\ufe0f \u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631", autoArchiveTitle: "\u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0642\u062f\u06cc\u0645\u06cc", autoArchiveDesc: "\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0639\u062f \u0627\u0632 \u06f3\u06f0 \u0631\u0648\u0632 \u0628\u0647\u200c\u0635\u0648\u0631\u062a \u062e\u0648\u062f\u06a9\u0627\u0631 \u0628\u0647 \u0622\u0631\u0634\u06cc\u0648 \u0645\u06cc\u200c\u0631\u0648\u0646\u062f. (\u067e\u06cc\u0634\u200c\u0641\u0631\u0636: \u062e\u0627\u0645\u0648\u0634)",
         currTitle: "\u0648\u0627\u062D\u062F \u067E\u0648\u0644 (Currency)",
-        hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646",
+                hdrAgentApi: "🤖 اتصال ایجنت (API)",
+        agentApiDesc: "ایجنت با این توکن می‌تواند خریدها و کارها را بخواند، مورد اضافه کند و انجام‌شده یا انجام‌نشده علامت بزند. حذف مورد و تغییر تنظیمات ممکن نیست.",
+        agentApiInactive: "هنوز توکنی ساخته نشده است.",
+        agentApiActive: "توکن فعال است",
+        agentApiAccess: "خواندن و ویرایش",
+        agentApiCreated: "ساخته‌شده در",
+        agentApiLastUsed: "آخرین استفاده",
+        agentApiEndpoint: "آدرس API",
+        agentApiToken: "توکن جدید — همین حالا کپی کن؛ دوباره نمایش داده نمی‌شود",
+        agentApiCopyEndpoint: "کپی آدرس",
+        agentApiCopyToken: "کپی توکن",
+        agentApiCopied: "کپی شد ✓",
+        agentApiCreate: "ساخت توکن ایجنت",
+        agentApiRotate: "ساخت توکن جدید",
+        agentApiRevoke: "باطل کردن توکن",
+        agentApiRotateConfirm: "توکن قبلی فوراً باطل می‌شود. توکن جدید ساخته شود؟",
+        agentApiRevokeConfirm: "اتصال ایجنت قطع و توکن باطل شود؟",
+hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646",
         chatBtnsTitle: "\u062F\u06A9\u0645\u0647\u200C\u0647\u0627\u06CC \u0634\u06CC\u0634\u0647\u200C\u0627\u06CC \u062F\u0631 \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645",
         permTitle: "\u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0645\u062A\u0635\u0644 \u0628\u0647 \u0627\u06CC\u0646 \u0644\u06CC\u0633\u062A:",
         rotateInviteBtn: "\u{1F504} \u0633\u0627\u062E\u062A \u0644\u06CC\u0646\u06A9 \u062F\u0639\u0648\u062A \u062C\u062F\u06CC\u062F (\u0627\u0628\u0637\u0627\u0644 \u0644\u06CC\u0646\u06A9\u200C\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC)",
@@ -1354,7 +1457,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         navShop: "Shop", navTasks: "Tasks", navPrices: "Prices", navHistory: "History", navArchive: "Archive", navBot: "Bot", navSettings: "Settings",
         add: "Add", itemPh: "Product name", taskPh: "Task title",
         countPh: "Quantity (optional)", priceAutoPh: "Unit Price (optional)", priceManualPh: "Unit Price (optional)",
-        qtyPh: "Note / Details (optional)", allCats: "All Folders",
+        qtyPh: "Note / Details (optional)", taskDateOptional: "📅 Task date (optional)", taskDate: "Task date: ", clearDate: "Clear", chooseDate: "Choose date", today: "Today", close: "Close", allCats: "All Folders",
         noCategoryOpt: "\u2795 New Folder",
         catRequiredAlert: "\u26A0\uFE0F Please create and select a category (folder) first!",
         sortBtn: "Sort Folders", sortList: "Sort List", sortPendingFirst: "Pending first, completed last", sortManual: "Keep current order", newCatShort: "Folder",
@@ -1377,7 +1480,24 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         useCatTitle: "Price DB & Budget Tracking",
         showUnitsTitle: "Show Quantity & Unit Badges (e.g. 1 kg / 1 pcs)", hdrAutoArchive: "\u{1F5C4}\ufe0f Auto-archive", autoArchiveTitle: "Auto-archive old purchases and tasks", autoArchiveDesc: "Bought items and completed tasks move to the archive automatically after 30 days. (Default: off)",
         currTitle: "Currency Unit",
-        hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
+                hdrAgentApi: "🤖 Agent connection (API)",
+        agentApiDesc: "With this token, an agent can read shopping items and tasks, add items, and mark them done or pending. It cannot delete items or change settings.",
+        agentApiInactive: "No token has been created yet.",
+        agentApiActive: "Token is active",
+        agentApiAccess: "Read and edit",
+        agentApiCreated: "Created",
+        agentApiLastUsed: "Last used",
+        agentApiEndpoint: "API endpoint",
+        agentApiToken: "New token — copy it now; it will not be shown again",
+        agentApiCopyEndpoint: "Copy endpoint",
+        agentApiCopyToken: "Copy token",
+        agentApiCopied: "Copied ✓",
+        agentApiCreate: "Create agent token",
+        agentApiRotate: "Create new token",
+        agentApiRevoke: "Revoke token",
+        agentApiRotateConfirm: "The old token will stop working immediately. Create a new token?",
+        agentApiRevokeConfirm: "Disconnect the agent and revoke the token?",
+hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         chatBtnsTitle: "Inline Buttons in Telegram Chat",
         permTitle: "Connected Partners:",
         rotateInviteBtn: "\u{1F504} Generate New Invite Link (Revoke Old Links)",
@@ -1551,6 +1671,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     let useCatalog = false;
     let showUnitBadge = false;
     let autoArchiveOld = false;
+    let agentApiStatus = null;
+    let agentApiNewToken = '';
     let catSort = 'count';
     let itemSortMode = 'status';
     let itemSortables = [];
@@ -1585,6 +1707,9 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     let editingItemId = null;
     let editingListType = null;
     let renamingOldCatName = null;
+    let datePickerTargetId = null;
+    let datePickerViewYear = new Date().getFullYear();
+    let datePickerViewMonth = new Date().getMonth();
     let wipeConfirmStep = 0;
 
     let foldersSortable = null;
@@ -1612,6 +1737,104 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
       return \`\${y}-\${m}-\${day} | \${hh}:\${mm}\`;
+    }
+
+    function parseIsoDateParts(value) {
+      const match = String(value || '').match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+      if (!match) return null;
+      const year = Number(match[1]);
+      const month = Number(match[2]) - 1;
+      const day = Number(match[3]);
+      const date = new Date(year, month, day);
+      if (date.getFullYear() !== year || date.getMonth() !== month || date.getDate() !== day) return null;
+      return { year, month, day, date };
+    }
+    function isoFromDateParts(year, month, day) {
+      return year + '-' + String(month + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+    }
+    function formatPickerDate(value) {
+      const parts = parseIsoDateParts(value);
+      if (!parts) return '';
+      try {
+        return new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(parts.date);
+      } catch (e) { return value; }
+    }
+    function updateTaskDateTrigger() {
+      const input = document.getElementById('newTaskDate');
+      const label = document.getElementById('lblTaskDateValue');
+      if (!input || !label) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      label.innerText = input.value ? formatPickerDate(input.value) : s.chooseDate;
+      label.classList.toggle('task-date-placeholder', !input.value);
+    }
+    function setTaskDateValue(value) {
+      document.getElementById('newTaskDate').value = value || '';
+      updateTaskDateTrigger();
+    }
+    function renderDatePicker() {
+      const s = STRINGS[lang] || STRINGS.fa;
+      const target = datePickerTargetId ? document.getElementById(datePickerTargetId) : null;
+      const selected = target ? target.value : '';
+      const selectedParts = parseIsoDateParts(selected);
+      const today = new Date();
+      const todayIso = isoFromDateParts(today.getFullYear(), today.getMonth(), today.getDate());
+      const monthDate = new Date(datePickerViewYear, datePickerViewMonth, 1);
+      try {
+        document.getElementById('calendarMonthTitle').innerText = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(monthDate);
+      } catch (e) {
+        document.getElementById('calendarMonthTitle').innerText = datePickerViewYear + '-' + String(datePickerViewMonth + 1).padStart(2, '0');
+      }
+      document.getElementById('calendarSelectedLabel').innerText = selected ? formatPickerDate(selected) : 'Choose date';
+      document.getElementById('btnCalendarPrev').innerText = '‹';
+      document.getElementById('btnCalendarNext').innerText = '›';
+      document.getElementById('btnCalendarClear').innerText = 'Clear';
+      document.getElementById('btnCalendarToday').innerText = 'Today';
+      document.getElementById('btnCalendarClose').innerText = 'Close';
+      const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+      document.getElementById('calendarWeekdays').innerHTML = weekdays.map(day => '<div class="calendar-weekday">' + day + '</div>').join('');
+      const weekStart = 0;
+      const offset = (monthDate.getDay() - weekStart + 7) % 7;
+      const start = new Date(datePickerViewYear, datePickerViewMonth, 1 - offset);
+      let html = '';
+      for (let i = 0; i < 42; i++) {
+        const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        const iso = isoFromDateParts(date.getFullYear(), date.getMonth(), date.getDate());
+        const classes = ['calendar-day'];
+        if (date.getMonth() !== datePickerViewMonth) classes.push('outside');
+        if (iso === todayIso) classes.push('today');
+        if (selectedParts && iso === selected) classes.push('selected');
+        html += '<button type="button" class="' + classes.join(' ') + '" data-act="date-picker-day" data-val="' + iso + '">' + date.getDate() + '</button>';
+      }
+      document.getElementById('calendarGrid').innerHTML = html;
+    }
+    function openDatePicker(targetId) {
+      const target = document.getElementById(targetId);
+      if (!target) return;
+      datePickerTargetId = targetId;
+      const parts = parseIsoDateParts(target.value);
+      const base = parts ? parts.date : new Date();
+      datePickerViewYear = base.getFullYear();
+      datePickerViewMonth = base.getMonth();
+      renderDatePicker();
+      document.getElementById('datePickerModal').classList.add('open');
+    }
+    function closeDatePicker() {
+      document.getElementById('datePickerModal').classList.remove('open');
+      datePickerTargetId = null;
+    }
+    function moveDatePickerMonth(delta) {
+      const date = new Date(datePickerViewYear, datePickerViewMonth + delta, 1);
+      datePickerViewYear = date.getFullYear();
+      datePickerViewMonth = date.getMonth();
+      renderDatePicker();
+    }
+    function setDatePickerValue(value) {
+      const target = datePickerTargetId ? document.getElementById(datePickerTargetId) : null;
+      if (!target) return;
+      target.value = value || '';
+      if (datePickerTargetId === 'newTaskDate') updateTaskDateTrigger();
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+      closeDatePicker();
     }
 
     function findInCatalog(title) {
@@ -1981,6 +2204,10 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('editCountInput').placeholder = s.countPh;
       document.getElementById('newPrice').placeholder = useCatalog ? s.priceAutoPh : s.priceManualPh;
       document.getElementById('newQty').placeholder = s.qtyPh;
+      document.getElementById('lblTaskDate').innerText = s.taskDateOptional;
+      document.getElementById('btnClearTaskDate').innerText = s.clearDate;
+      updateTaskDateTrigger();
+      if (document.getElementById('datePickerModal').classList.contains('open')) renderDatePicker();
       document.getElementById('lblSortBtn').innerText = s.sortBtn;
       document.getElementById('lblSortList').innerText = s.sortList;
       document.getElementById('itemSortStatus').innerText = s.sortPendingFirst;
@@ -2061,6 +2288,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('lblAutoArchiveTitle').innerText = s.autoArchiveTitle;
       document.getElementById('lblAutoArchiveDesc').innerText = s.autoArchiveDesc;
       document.getElementById('chkAutoArchiveOld').checked = autoArchiveOld === true;
+      renderAgentApiCard();
 
       document.getElementById('lblCurrencyTitle').innerText = s.currTitle;
 
@@ -2177,6 +2405,16 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       if (typeof data.use_catalog === 'boolean') useCatalog = data.use_catalog;
       if (typeof data.show_unit_badge === 'boolean') showUnitBadge = data.show_unit_badge;
       if (typeof data.auto_archive_old === 'boolean') autoArchiveOld = data.auto_archive_old;
+      if (data.agent_api && typeof data.agent_api === 'object') {
+        agentApiStatus = data.agent_api;
+        if (!agentApiStatus.enabled) agentApiNewToken = '';
+      } else if (!viewerCanEdit) {
+        agentApiStatus = null;
+        agentApiNewToken = '';
+      }
+      if (typeof data.agent_api_token === 'string' && data.agent_api_token) {
+        agentApiNewToken = data.agent_api_token;
+      }
       showChatButtons = Boolean(data.show_chat_buttons);
       applyLanguageUI();
       render();
@@ -2368,6 +2606,88 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       apiCall('unblock_partner', { targetUid: uid });
     }
 
+    function formatAgentApiDate(ts) {
+      if (!ts) return '';
+      try {
+        return new Intl.DateTimeFormat(lang === 'fa' ? 'fa-IR-u-ca-gregory' : 'en-US', {
+          year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(new Date(ts));
+      } catch (e) {
+        return new Date(ts).toISOString().slice(0, 10);
+      }
+    }
+
+    function renderAgentApiCard() {
+      const card = document.getElementById('settingsAgentApiCard');
+      if (!card) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      const enabled = Boolean(agentApiStatus && agentApiStatus.enabled);
+      document.getElementById('hdrAgentApi').innerText = s.hdrAgentApi;
+      document.getElementById('lblAgentApiDesc').innerText = s.agentApiDesc;
+      document.getElementById('lblAgentApiEndpoint').innerText = s.agentApiEndpoint;
+      document.getElementById('lblAgentApiToken').innerText = s.agentApiToken;
+      document.getElementById('btnCopyAgentEndpoint').innerText = s.agentApiCopyEndpoint;
+      document.getElementById('btnCopyAgentToken').innerText = s.agentApiCopyToken;
+      document.getElementById('btnCreateAgentToken').innerText = enabled ? s.agentApiRotate : s.agentApiCreate;
+      const revokeBtn = document.getElementById('btnRevokeAgentToken');
+      revokeBtn.innerText = s.agentApiRevoke;
+      revokeBtn.style.display = enabled ? 'block' : 'none';
+      document.getElementById('agentApiEndpoint').value = window.location.origin + '/api/agent/v1/summary';
+      const tokenBox = document.getElementById('agentApiTokenBox');
+      tokenBox.hidden = !agentApiNewToken;
+      document.getElementById('agentApiTokenValue').value = agentApiNewToken || '';
+      const statusEl = document.getElementById('agentApiStatus');
+      if (!enabled) {
+        statusEl.innerText = s.agentApiInactive;
+      } else {
+        let text = s.agentApiActive + ' • ' + s.agentApiAccess;
+        if (agentApiStatus.created_at) text += ' • ' + s.agentApiCreated + ' ' + formatAgentApiDate(agentApiStatus.created_at);
+        if (agentApiStatus.last_used_at) text += ' • ' + s.agentApiLastUsed + ' ' + formatAgentApiDate(agentApiStatus.last_used_at);
+        statusEl.innerText = text;
+      }
+    }
+
+    async function copyAgentApiValue(kind, btn) {
+      const s = STRINGS[lang] || STRINGS.fa;
+      const input = document.getElementById(kind === 'token' ? 'agentApiTokenValue' : 'agentApiEndpoint');
+      const value = input ? input.value : '';
+      if (!value) return;
+      let copied = false;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(value);
+          copied = true;
+        } catch (e) {}
+      }
+      if (!copied && input) {
+        input.focus();
+        input.select();
+        try { copied = document.execCommand('copy'); } catch (e) {}
+      }
+      if (btn && copied) {
+        btn.innerText = s.agentApiCopied;
+        setTimeout(renderAgentApiCard, 1800);
+      }
+    }
+
+    async function createAgentToken() {
+      if (!isOwner && !viewerCanEdit) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (agentApiStatus && agentApiStatus.enabled && !confirm(s.agentApiRotateConfirm)) return;
+      agentApiNewToken = '';
+      await apiCall('create_agent_token');
+      renderAgentApiCard();
+    }
+
+    async function revokeAgentToken() {
+      if (!isOwner && !viewerCanEdit) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (!confirm(s.agentApiRevokeConfirm)) return;
+      agentApiNewToken = '';
+      await apiCall('revoke_agent_token');
+      renderAgentApiCard();
+    }
+
     async function rotateInviteLink() {
       if (!isOwner) return;
       const s = STRINGS[lang] || STRINGS.fa;
@@ -2396,6 +2716,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('settingsListCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsQtyCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsAutoArchiveCard').style.display = canEdit ? 'flex' : 'none';
+      document.getElementById('settingsAgentApiCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('ownerSettingsCard').style.display = isOwner ? 'flex' : 'none';
       document.getElementById('wipeDataSection').style.display = isOwner ? 'flex' : 'none';
 
@@ -2403,6 +2724,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       const newPriceInp = document.getElementById('newPrice');
       const budgetBarEl = document.getElementById('budgetBar');
 
+      document.getElementById('taskDateRow').style.display = activeTab === 'tasks' ? 'grid' : 'none';
       if (activeTab === 'shopping') {
         shopMetaEl.style.display = 'grid';
         shopMetaEl.classList.toggle('no-price-mode', !useCatalog);
@@ -2549,6 +2871,9 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       if (activeTab === 'shopping' && showUnitBadge && count !== null) {
         metaHtml += \`<span class="meta-badge">\${count} \${escapeHtml(unitLbl)}</span>\`;
       }
+      if (activeTab === 'tasks' && item.due_date) {
+        metaHtml += '<span class="meta-badge">📅 ' + escapeHtml(item.due_date) + '</span>';
+      }
       if (item.qty && item.qty.trim()) {
         metaHtml += '<span class="note-indicator">\u{1F4AC}</span>';
       }
@@ -2566,6 +2891,9 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         } else {
           detailsLines.push(\`\u23F3 \${s.notBoughtYet}\`);
         }
+      }
+      if (activeTab === 'tasks' && item.due_date) {
+        detailsLines.push('📅 ' + s.taskDate + '<b>' + escapeHtml(item.due_date) + '</b>');
       }
       if (item.qty && item.qty.trim()) {
         detailsLines.push(\`\u{1F4CC} \${escapeHtml(item.qty)}\`);
@@ -2611,6 +2939,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       const qtyInput = document.getElementById('newQty');
       const countInput = document.getElementById('newCount');
       const priceInput = document.getElementById('newPrice');
+      const taskDateInput = document.getElementById('newTaskDate');
 
       const title = titleInput.value.trim();
       const qty = qtyInput.value.trim();
@@ -2618,6 +2947,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       const unit = ddValues.newUnit || 'pcs';
       const price = useCatalog ? safeNum(priceInput.value, 0, 1000000000000, 0) : 0;
       const category = (ddValues.newCategory || '').trim();
+      const dueDate = activeTab === 'tasks' ? taskDateInput.value : '';
 
       if (!title) return;
 
@@ -2631,9 +2961,10 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       qtyInput.value = '';
       countInput.value = '';
       priceInput.value = '';
+      setTaskDateValue('');
       ddValues.newUnit = 'pcs';
       populateUnitSelects();
-      apiCall('add', { title, qty, count, unit, price, category });
+      apiCall('add', { title, qty, count, unit, price, category, due_date: dueDate || null });
     }
 
     function toggleItem(itemId) {
@@ -2723,6 +3054,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         if (e.price > 0) metaParts.push(\`💰 \${formatMoney(e.price * (e.count || 1))}\`);
         if (e.category) metaParts.push(escapeHtml(e.category));
       }
+      if (kind === 'tasks' && e.due_date) metaParts.push('📅 ' + s.taskDate + escapeHtml(e.due_date));
       if (e.qty && e.qty.trim()) metaParts.push(\`📌 \${escapeHtml(e.qty)}\`);
       const dateLabel = kind === 'purchases' ? s.boughtOn : s.archDateDone;
       const fmtTs = (ms) => {
@@ -3116,6 +3448,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       document.getElementById('settingsListCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsQtyCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsAutoArchiveCard').style.display = canEdit ? 'flex' : 'none';
+      document.getElementById('settingsAgentApiCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('ownerSettingsCard').style.display = isOwner ? 'flex' : 'none';
       document.getElementById('wipeDataSection').style.display = isOwner ? 'flex' : 'none';
       resetWipeButton();
@@ -3257,6 +3590,32 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         case 'add-item':
           addItem();
           break;
+        case 'clear-task-date':
+          setTaskDateValue('');
+          break;
+        case 'open-date-picker':
+          openDatePicker(actEl.getAttribute('data-target'));
+          break;
+        case 'date-picker-prev':
+          moveDatePickerMonth(-1);
+          break;
+        case 'date-picker-next':
+          moveDatePickerMonth(1);
+          break;
+        case 'date-picker-day':
+          setDatePickerValue(actEl.getAttribute('data-val'));
+          break;
+        case 'date-picker-clear':
+          setDatePickerValue('');
+          break;
+        case 'date-picker-today': {
+          const now = new Date();
+          setDatePickerValue(isoFromDateParts(now.getFullYear(), now.getMonth(), now.getDate()));
+          break;
+        }
+        case 'date-picker-close':
+          closeDatePicker();
+          break;
         case 'close-rename-cat':
           closeRenameCatModal();
           break;
@@ -3314,6 +3673,18 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
           break;
         case 'rotate-invite':
           rotateInviteLink();
+          break;
+        case 'create-agent-token':
+          createAgentToken();
+          break;
+        case 'revoke-agent-token':
+          revokeAgentToken();
+          break;
+        case 'copy-agent-endpoint':
+          copyAgentApiValue('endpoint', actEl);
+          break;
+        case 'copy-agent-token':
+          copyAgentApiValue('token', actEl);
           break;
         case 'wipe-data':
           handleWipeClick();

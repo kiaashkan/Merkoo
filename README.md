@@ -13,6 +13,8 @@
 - **Personal archive** — bought items and completed tasks move to your own archive (per Telegram account, not shared), keeping the bought/completed date; restore anything back to the board or delete it forever. An archive button sits next to delete on every item. The archive tab groups entries by month with per-month totals, and filters by date range, category, text search, and sort order, with live stats (count and total spent) and a one-tap clear. Filters are chip buttons (no native dropdowns) so they render correctly on phones, and the archive list scrolls without a height cap. Every archive entry carries a status badge (bought/not bought, done/not done) and month headers use the Gregorian calendar. The history tab is compact the same way: its filters sit behind one «Filter» button as themed chips. The tasks list renders with the exact same folder-card template as the shopping list: one card with a header (icon, «Tasks», done/total count, collapse button) and the tasks as rows inside it. A Settings toggle («Auto-archive», off by default) keeps bought/completed items visible for 30 days, then moves them to the buyer's own archive automatically.
 - **Price bank (catalog)** — save the price of products once and reuse them automatically whenever the same item is added again.
 - **Partners & permissions** — share a board through an invite link. The owner decides who can edit, can remove or block partners, and can rotate the invite token at any time. Every change is kept in a visible history.
+- **Optional task dates** — a task can carry an optional date when it is added; leaving it empty keeps the previous behaviour. The date shows in the Mini App, pinned Telegram message, archive, and Agent API.
+- **Agent API** — the owner and each edit-permitted manager can issue their own revocable token in Settings so an external agent can read pending shopping items/tasks for reminders, add items, and mark them done or pending. It cannot delete items, read archives/history, manage partners, or change settings; only the token hash is stored.
 - **Quick add from chat** — send plain lines in the bot chat to add items; start a line with `!` or `task:` to add a task instead.
 - **Donations** — the Mini App shows a TON wallet QR code for voluntary support.
 
@@ -33,6 +35,17 @@
 | `worker.js` | Main Worker: Telegram webhook, Mini App API, and the `MerkooBoardDO` Durable Object class (one board per chat, plus a `system_meta` instance). |
 | `miniapp.js` | The self-contained Mini App document (HTML/CSS/JS), served by the main Worker at `/app`. |
 | `wrangler.toml` | Main Worker configuration (vars + Durable Object binding). |
+
+## Agent API
+
+Create your token in **Settings → Agent connection (API)**. The owner and each edit-permitted manager have separate tokens; each is shown once, creating a new one revokes that user's old one, and removing a manager's edit access revokes their token. Send it as `Authorization: Bearer <token>` (or `X-API-Key: <token>`):
+
+```bash
+curl -H "Authorization: Bearer <token>" \
+  "https://merkoo.kiaashkan.workers.dev/api/agent/v1/summary?status=pending"
+```
+
+The summary includes pending counts, items, categories, and ready-to-send reminder text in Persian and English. Agents can also `POST /api/agent/v1/items` with `{ "list": "shopping" | "tasks", "title": "..." }` (tasks may include optional `"due_date": "YYYY-MM-DD"`), and complete or reopen an item with `POST /api/agent/v1/items/{id}/complete` or `/reopen`. The OpenAPI document is at `/api/agent/v1/openapi.json`.
 
 ## Setup
 
