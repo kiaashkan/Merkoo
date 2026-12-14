@@ -6,6 +6,19 @@
 
 🤖 **Live bot:** [@MerkooBot](https://t.me/MerkooBot)
 
+## Preview
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/preview-shopping.png" width="240" alt="Merkoo shopping list"><br><sub>Shopping list</sub></td>
+    <td align="center"><img src="docs/preview-tasks.png" width="240" alt="Merkoo tasks with an optional date"><br><sub>Tasks</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview-archive.png" width="240" alt="Merkoo personal archive"><br><sub>Personal archive</sub></td>
+    <td align="center"><img src="docs/preview-calendar.png" width="240" alt="Merkoo English Gregorian calendar"><br><sub>Task calendar</sub></td>
+  </tr>
+</table>
+
 ## Features
 
 - **Live shared board** — build a shopping list in the Mini App, send it into any chat with inline mode, and pin it. The pinned message stays in sync in real time as items are added, bought, edited, or removed.
