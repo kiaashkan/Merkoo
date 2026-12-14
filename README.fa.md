@@ -10,12 +10,8 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/preview-shopping.png" width="240" alt="لیست خرید مرکو"><br><sub>لیست خرید</sub></td>
-    <td align="center"><img src="docs/preview-tasks.png" width="240" alt="کارهای مرکو با تاریخ اختیاری"><br><sub>کارها</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/preview-archive.png" width="240" alt="آرشیو شخصی مرکو"><br><sub>آرشیو شخصی</sub></td>
-    <td align="center"><img src="docs/preview-calendar.png" width="240" alt="تقویم میلادی انگلیسی مرکو"><br><sub>تقویم کارها</sub></td>
+    <td align="center"><img src="docs/preview-shopping.png" width="260" alt="لیست خرید مرکو"><br><sub>لیست خرید</sub></td>
+    <td align="center"><img src="docs/preview-tasks.png" width="260" alt="کارهای مرکو"><br><sub>کارها</sub></td>
   </tr>
 </table>
 

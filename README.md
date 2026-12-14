@@ -10,12 +10,8 @@
 
 <table>
   <tr>
-    <td align="center"><img src="docs/preview-shopping.png" width="240" alt="Merkoo shopping list"><br><sub>Shopping list</sub></td>
-    <td align="center"><img src="docs/preview-tasks.png" width="240" alt="Merkoo tasks with an optional date"><br><sub>Tasks</sub></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/preview-archive.png" width="240" alt="Merkoo personal archive"><br><sub>Personal archive</sub></td>
-    <td align="center"><img src="docs/preview-calendar.png" width="240" alt="Merkoo English Gregorian calendar"><br><sub>Task calendar</sub></td>
+    <td align="center"><img src="docs/preview-shopping-en.png" width="260" alt="Merkoo shopping list in English"><br><sub>Shopping list</sub></td>
+    <td align="center"><img src="docs/preview-tasks-en.png" width="260" alt="Merkoo tasks in English"><br><sub>Tasks</sub></td>
   </tr>
 </table>
 
