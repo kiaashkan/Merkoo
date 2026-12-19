@@ -71,3 +71,14 @@ The summary includes pending counts, items, categories, and ready-to-send remind
 ## License
 
 MIT
+
+## ❤️ Support Merkoo
+
+Merkoo is free. If it helps you and you'd like to support its development, you can donate here:
+
+- **Coin:** GRAM
+- **Network:** TON — please send **only GRAM on the TON network** to this address. Sending a different coin, or using a different network, will lose the funds.
+
+```
+UQB6Wphj-CHN1kSwU5fzgMUval6SdJljEhX-52q5qP-yKbTg
+```
