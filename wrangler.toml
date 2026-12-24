@@ -6,6 +6,9 @@ preview_urls = false
 [vars]
 APP_SHORT_NAME = "app"
 BOT_USERNAME = "MerkooBot"
+# Forks: uncomment and set to your own Worker origin so the webhook
+# does not point at the original deployment.
+# WEBHOOK_ORIGIN = "https://merkoo.<your-subdomain>.workers.dev"
 
 [[durable_objects.bindings]]
 name = "BOARD_DO"
@@ -14,3 +17,6 @@ class_name = "MerkooBoardDO"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["MerkooBoardDO"]
+
+[triggers]
+crons = ["30 8 * * *"]

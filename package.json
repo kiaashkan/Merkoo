@@ -1,0 +1,12 @@
+{
+  "name": "merkoo",
+  "version": "3.40.2",
+  "private": true,
+  "type": "module",
+  "description": "Telegram shopping list bot and Mini App on Cloudflare Workers",
+  "license": "LicenseRef-MITNC-1.0",
+  "scripts": {
+    "test": "node tests/nonsecurity-highs-v3.40.2.test.mjs",
+    "check": "node --check worker.js && node --check miniapp.js"
+  }
+}

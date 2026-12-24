@@ -18,6 +18,7 @@
 ## Features
 
 - **Live shared board** — build a shopping list in the Mini App, send it into any chat with inline mode, and pin it. The pinned message stays in sync in real time as items are added, bought, edited, or removed.
+- **Multiple lists** — create separate named lists, pin each list in its own chat, and that chat always opens its own list. The bot (`/boards`, `/newboard <name>`) and the Mini App show all your lists together with their pending items; inline mode offers every list as its own result. Adding the bot to a group and sending `/start` creates that group's own list.
 - **Shopping + tasks in one board** — two list types (shopping items and to-do tasks), organized by categories (folders), with counts, units, quantities, and prices.
 - **Personal archive** — bought items and completed tasks move to your own archive (per Telegram account, not shared), keeping the bought/completed date; restore anything back to the board or delete it forever. An archive button sits next to delete on every item. The archive tab groups entries by month with per-month totals, and filters by date range, category, text search, and sort order, with live stats (count and total spent) and a one-tap clear. Filters are chip buttons (no native dropdowns) so they render correctly on phones, and the archive list scrolls without a height cap. Every archive entry carries a status badge (bought/not bought, done/not done) and month headers use the Gregorian calendar. The history tab is compact the same way: its filters sit behind one «Filter» button as themed chips. The tasks list renders with the exact same folder-card template as the shopping list: one card with a header (icon, «Tasks», done/total count, collapse button) and the tasks as rows inside it. A Settings toggle («Auto-archive», off by default) keeps bought/completed items visible for 30 days, then moves them to the buyer's own archive automatically.
 - **Price bank (catalog)** — save the price of products once and reuse them automatically whenever the same item is added again.
@@ -58,27 +59,24 @@ The summary includes pending counts, items, categories, and ready-to-send remind
 
 ## Setup
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and register a Mini App short name for it (the default in the code is `app` — the `APP_SHORT_NAME` var).
-2. Deploy the main Worker and set the bot token:
+1. Create a bot with [@BotFather](https://t.me/BotFather), register a Mini App short name for it (the default in the code is `app` — the `APP_SHORT_NAME` var), and enable **Inline Mode** (`/setinline`) so lists can be sent into chats and pinned.
+2. Forks: set `BOT_USERNAME` and `WEBHOOK_ORIGIN` (your own Worker origin, e.g. `https://merkoo.<your-subdomain>.workers.dev`) in `wrangler.toml`, otherwise the webhook points at the original deployment. The daily-backup cron trigger (`[triggers] crons`) is already in `wrangler.toml`.
+3. Optional daily Google Drive backup: set the `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REFRESH_TOKEN` secrets (`npx wrangler secret put ...`). Without them the backup job simply does nothing.
+4. Deploy the main Worker and set the bot token:
 
    ```bash
    npx wrangler deploy
    npx wrangler secret put BOT_TOKEN
    ```
 
-   Set `BOT_USERNAME` in `wrangler.toml` to your bot's username. The webhook URL and bot commands are configured automatically on the first request.
+   The webhook URL and bot commands are configured automatically on the first request.
+
+## Development
+
+No runtime dependencies. `npm test` runs the regression suite, `npm run check` syntax-checks both modules; CI runs both on every push.
 
 ## License
 
-MIT
+MITNC-1.0 (MIT + NO CLAUDE) — see [LICENSE](LICENSE).
 
-## ❤️ Support Merkoo
-
-Merkoo is free. If it helps you and you'd like to support its development, you can donate here:
-
-- **Coin:** GRAM
-- **Network:** TON — please send **only GRAM on the TON network** to this address. Sending a different coin, or using a different network, will lose the funds.
-
-```
-UQB6Wphj-CHN1kSwU5fzgMUval6SdJljEhX-52q5qP-yKbTg
-```
+Built by KiA Ashkan, with the help of Muse.

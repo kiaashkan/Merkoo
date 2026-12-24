@@ -216,6 +216,21 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       border-radius: 15px;
     }
     .board-heading-icon svg { width: 23px; height: 23px; fill: var(--tint); }
+    .board-bar { display: flex; gap: 8px; padding: 10px 4px 0; flex-wrap: wrap; }
+    .board-bar[hidden] { display: none; }
+    .board-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 0.86rem; font-weight: 800; cursor: pointer; }
+    .board-chip.current { border-color: var(--tint); color: var(--tint); }
+    .board-row { display: flex; align-items: center; gap: 8px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
+    .board-row:last-child { border-bottom: none; }
+    .board-row-main { flex: 1; min-width: 0; text-align: start; background: none; border: none; color: var(--text); font: inherit; cursor: pointer; padding: 4px 0; }
+    .board-row-name { font-weight: 900; font-size: 0.95rem; }
+    .board-row-meta { color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
+    .board-row-btn { flex: 0 0 auto; min-height: 34px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); font: inherit; font-size: 0.78rem; font-weight: 800; cursor: pointer; }
+    .board-row-btn.danger { color: var(--danger); }
+    .all-board-block { padding: 10px 2px; border-bottom: 1px solid var(--border); }
+    .all-board-block:last-child { border-bottom: none; }
+    .all-board-name { font-weight: 900; margin-bottom: 4px; }
+    .all-board-item { color: var(--muted); font-size: 0.84rem; padding: 2px 0; }
     .board-heading h1 { margin: 0; font-size: 1.32rem; font-weight: 900; line-height: 1.3; letter-spacing: -0.01em; }
     .board-caption { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 
@@ -873,6 +888,7 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       <div class="board-heading">
         <div class="board-heading-title"><span class="board-heading-icon"><svg id="boardHeadingIcon" viewBox="0 0 24 24"><path d="M3 3h18l-1.6 18H4.6L3 3Zm4 4v2h10V7H7Zm0 5v2h7v-2H7Z"/></svg></span><div><h1 id="boardTitle">\u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F</h1><span class="board-caption" id="boardCount">0</span></div><div class="brand-actions"><button type="button" class="brand-action" id="btnOpenCatalog" data-act="open-catalog" title="Price database" aria-label="Price database"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.7 12.1 12 20.8a1.7 1.7 0 0 1-2.4 0L2.5 13.7V3.5h10.2l8 8a.4.4 0 0 1 0 .6Z"/><circle cx="7.4" cy="7.4" r="1.7"/></svg><span id="lblNavCatalog">\u0642\u06CC\u0645\u062A</span></button><a class="brand-action" id="myOwnBotBtn" href="https://t.me/${safeBotUser}?start=welcome" style="display:none;" title="My List" aria-label="My List"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 14 5H10l2-3ZM5 7h14a3 3 0 0 1 3 3v7a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4v-7a3 3 0 0 1 3-3Z"/><circle cx="8.5" cy="12" r="1.2"/><circle cx="15.5" cy="12" r="1.2"/></svg><span id="lblNavBot">\u0631\u0628\u0627\u062A</span></a></div></div>
       </div>
+      <div class="board-bar" id="boardBar" hidden></div>
       <div class="board-layout">
         <section class="compose-column">
           <div class="compose-card"><div class="compose-card-heading"><span id="lblComposeTitle">\u0627\u0641\u0632\u0648\u062F\u0646 \u0645\u0648\u0631\u062F</span><button type="button" class="quick-add-toggle" id="quickAddToggle" data-act="toggle-add-form" aria-expanded="false"><span class="quick-add-plus">+</span><span id="lblQuickAdd">\u0627\u0641\u0632\u0648\u062F\u0646</span></button></div>
@@ -909,6 +925,28 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         <button type="button" id="btnCalendarClear" data-act="date-picker-clear">Clear</button>
         <button type="button" class="calendar-today-btn" id="btnCalendarToday" data-act="date-picker-today">Today</button>
         <button type="button" id="btnCalendarClose" data-act="date-picker-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Boards (multi-list) Modal -->
+  <div class="modal-backdrop" id="boardsModal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-header">
+        <span id="lblBoardsTitle">\u{1F4CB} \u0644\u06CC\u0633\u062A\u200C\u0647\u0627\u06CC \u0645\u0646</span>
+        <button type="button" class="close-btn" data-act="close-boards">\u2715</button>
+      </div>
+      <div class="settings-card">
+        <div class="field-group">
+          <label class="field-label" id="lblNewBoardField">\u0646\u0627\u0645 \u0644\u06CC\u0633\u062A \u062C\u062F\u06CC\u062F:</label>
+          <input type="text" id="newBoardInput" maxlength="60" autocomplete="off" />
+        </div>
+        <button type="button" class="add-btn" style="width:100%;" id="btnCreateBoard" data-act="create-board">\u2795 \u0633\u0627\u062E\u062A \u0644\u06CC\u0633\u062A</button>
+        <div id="boardsListContainer"></div>
+      </div>
+      <div class="settings-card">
+        <strong id="lblAllBoardsTitle">\u0647\u0645\u0647 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627</strong>
+        <div id="allBoardsContainer"></div>
       </div>
     </div>
   </div>
@@ -1094,6 +1132,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
           <label class="field-label" id="lblEditFieldNote">\u062A\u0648\u0636\u06CC\u062D\u0627\u062A / \u06CC\u0627\u062F\u062F\u0627\u0634\u062A:</label>
           <input type="text" id="editQtyInput" maxlength="160" autocomplete="off" />
         </div>
+
+        <div class="task-date-row" id="editTaskDateRow" style="display:none;"><label id="lblEditTaskDate">📅 تاریخ کار (اختیاری)</label><input type="hidden" id="editTaskDate" /><button type="button" class="task-date-trigger" id="editTaskDateTrigger" data-act="open-date-picker" data-target="editTaskDate"><span id="lblEditTaskDateValue" class="task-date-placeholder">انتخاب تاریخ</span><span class="task-date-trigger-icon">📅</span></button><button type="button" class="task-date-clear" id="btnClearEditTaskDate" data-act="clear-edit-task-date">پاک کردن</button></div>
 
         <div class="field-group" id="editCatGroup">
           <label class="field-label" id="lblEditFieldCat">\u067E\u0648\u0634\u0647 (\u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC):</label>
@@ -1311,12 +1351,20 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
 
     const rawStartParam = String((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || urlParams.get('chat_id') || currentUserId || '');
     const paramParts = rawStartParam.split('_');
-    const chatId = paramParts[0] || currentUserId;
-    const inviteKey = paramParts[1] || '';
+    let chatId = paramParts[0] || currentUserId;
+    let inviteKey = paramParts[1] || '';
+    let boards = [];
+    let boardTitle = '';
+    let editingBoardId = null;
+    let allBoardsSummary = [];
 
     let sessionToken = '';
 
-    const isOwner = Boolean(currentUserId && chatId && String(currentUserId) === String(chatId));
+    function boardOwnerOf(id) {
+      const m = String(id || '').match(/^(\d{1,16})-[a-f0-9]{8}$/);
+      return m ? m[1] : String(id || '');
+    }
+    let isOwner = Boolean(currentUserId && chatId && String(currentUserId) === boardOwnerOf(chatId));
     if (!isOwner) {
       document.getElementById('myOwnBotBtn').style.display = 'inline-flex';
     }
@@ -1383,12 +1431,20 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     const STRINGS = {
       fa: {
         shop: "\u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F", tasks: "\u06A9\u0627\u0631\u0647\u0627",
+        boardsTitle: "\u{1F4CB} \u0644\u06CC\u0633\u062A\u200C\u0647\u0627\u06CC \u0645\u0646", myList: "\u0644\u06CC\u0633\u062A \u0645\u0646", allBoards: "\u0647\u0645\u0647 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627",
+        newBoardField: "\u0646\u0627\u0645 \u0644\u06CC\u0633\u062A \u062C\u062F\u06CC\u062F:",
+        createBoard: "\u2795 \u0633\u0627\u062E\u062A \u0644\u06CC\u0633\u062A", renameBoard: "\u0630\u062E\u06CC\u0631\u0647 \u0646\u0627\u0645", pinBoard: "\u{1F4CC} \u067E\u06CC\u0646 \u062F\u0631 \u0686\u062A",
+        editBoardName: "\u0648\u06CC\u0631\u0627\u06CC\u0634 \u0646\u0627\u0645", deleteBoard: "\u062D\u0630\u0641",
+        deleteCatSure: "برای حذف قطعی، دوباره بزن", deleteBoardConfirm: "\u0627\u06CC\u0646 \u0644\u06CC\u0633\u062A \u0648 \u0647\u0645\u0647\u200C\u06CC \u0645\u0648\u0631\u062F\u0647\u0627\u06CC\u0634 \u062D\u0630\u0641 \u0634\u0648\u062F\u061F",
+        boardPending: "\u0645\u0648\u0631\u062F \u0627\u0646\u062C\u0627\u0645\u200C\u0646\u0634\u062F\u0647", boardCurrent: "\u0641\u0639\u0644\u06CC",
         navShop: "\u062E\u0631\u06CC\u062F", navTasks: "\u06A9\u0627\u0631\u0647\u0627", navPrices: "\u0642\u06CC\u0645\u062A", navHistory: "\u062A\u0627\u0631\u06CC\u062E\u0686\u0647", navArchive: "\u0622\u0631\u0634\u06CC\u0648", navBot: "\u0631\u0628\u0627\u062A", navSettings: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A",
         add: "\u0627\u0641\u0632\u0648\u062F\u0646", itemPh: "\u0646\u0627\u0645 \u0645\u062D\u0635\u0648\u0644", taskPh: "\u0639\u0646\u0648\u0627\u0646 \u06A9\u0627\u0631 \u0627\u0646\u062C\u0627\u0645\u06CC",
         countPh: "\u0645\u0642\u062F\u0627\u0631 (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", priceAutoPh: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", priceManualPh: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)",
         qtyPh: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A (\u0627\u062E\u062A\u06CC\u0627\u0631\u06CC)", taskDateOptional: "📅 تاریخ کار (اختیاری)", taskDate: "تاریخ کار: ", clearDate: "پاک کردن", chooseDate: "انتخاب تاریخ", today: "امروز", close: "بستن", allCats: "\u0647\u0645\u0647 \u067E\u0648\u0634\u0647\u200C\u0647\u0627",
         noCategoryOpt: "\u2795 \u0633\u0627\u062E\u062A \u067E\u0648\u0634\u0647",
         catRequiredAlert: "\u26A0\uFE0F \u0644\u0637\u0641\u0627\u064B \u0627\u0628\u062A\u062F\u0627 \u06CC\u06A9 \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC (\u067E\u0648\u0634\u0647) \u0628\u0633\u0627\u0632\u06CC\u062F \u0648 \u0627\u0646\u062A\u062E\u0627\u0628 \u06A9\u0646\u06CC\u062F!",
+        networkErr: "\u26A0\uFE0F \u0627\u0631\u062A\u0628\u0627\u0637 \u0642\u0637\u0639 \u0627\u0633\u062A \u06CC\u0627 \u0633\u0631\u0648\u0631 \u067E\u0627\u0633\u062E \u0646\u062F\u0627\u062F. \u0648\u0631\u0648\u062F\u06CC \u0634\u0645\u0627 \u062D\u0641\u0638 \u0634\u062F\u061B \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F.",
+        conflictErr: "\u26A0\uFE0F \u0644\u06CC\u0633\u062A \u0647\u0645\u200C\u0632\u0645\u0627\u0646 \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F. \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F.",
         sortBtn: "\u0645\u0631\u062A\u0628\u200C\u0633\u0627\u0632\u06CC \u067E\u0648\u0634\u0647\u200C\u0647\u0627", sortList: "\u0645\u0631\u062A\u0628\u200C\u0633\u0627\u0632\u06CC \u0644\u06CC\u0633\u062A", sortPendingFirst: "\u062E\u0631\u06CC\u062F\u0646\u0634\u062F\u0647\u200C\u0647\u0627 \u0628\u0627\u0644\u0627\u060C \u0627\u0646\u062C\u0627\u0645\u200C\u0634\u062F\u0647\u200C\u0647\u0627 \u067E\u0627\u06CC\u06CC\u0646", sortManual: "\u062A\u0631\u062A\u06CC\u0628 \u0645\u062D\u0641\u0648\u0638\u200C\u0634\u062F\u0647", newCatShort: "\u067E\u0648\u0634\u0647",
         newCatPh: "\u0646\u0627\u0645 \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC \u062C\u062F\u06CC\u062F", saveCat: "\u062B\u0628\u062A \u067E\u0648\u0634\u0647",
         renameCatTitle: "\u270F\uFE0F \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0646\u0627\u0645 \u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC", deleteCatBtn: "\u062D\u0630\u0641 \u067E\u0648\u0634\u0647", renameCatField: "\u0646\u0627\u0645 \u062C\u062F\u06CC\u062F \u067E\u0648\u0634\u0647:",
@@ -1454,12 +1510,20 @@ hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u
       },
       en: {
         shop: "Shopping", tasks: "Tasks",
+        boardsTitle: "\u{1F4CB} My lists", myList: "My list", allBoards: "All lists",
+        newBoardField: "New list name:",
+        createBoard: "\u2795 Create list", renameBoard: "Save name", pinBoard: "\u{1F4CC} Pin in a chat",
+        editBoardName: "Rename", deleteBoard: "Delete",
+        deleteCatSure: "Tap again to delete", deleteBoardConfirm: "Delete this list and all its items?",
+        boardPending: "pending", boardCurrent: "current",
         navShop: "Shop", navTasks: "Tasks", navPrices: "Prices", navHistory: "History", navArchive: "Archive", navBot: "Bot", navSettings: "Settings",
         add: "Add", itemPh: "Product name", taskPh: "Task title",
         countPh: "Quantity (optional)", priceAutoPh: "Unit Price (optional)", priceManualPh: "Unit Price (optional)",
         qtyPh: "Note / Details (optional)", taskDateOptional: "📅 Task date (optional)", taskDate: "Task date: ", clearDate: "Clear", chooseDate: "Choose date", today: "Today", close: "Close", allCats: "All Folders",
         noCategoryOpt: "\u2795 New Folder",
         catRequiredAlert: "\u26A0\uFE0F Please create and select a category (folder) first!",
+        networkErr: "\u26A0\uFE0F You are offline or the server did not respond. Your input is kept \u2014 please try again.",
+        conflictErr: "\u26A0\uFE0F The list changed at the same time. Please try again.",
         sortBtn: "Sort Folders", sortList: "Sort List", sortPendingFirst: "Pending first, completed last", sortManual: "Keep current order", newCatShort: "Folder",
         newCatPh: "New category name", saveCat: "Save",
         renameCatTitle: "\u270F\uFE0F Rename Category", deleteCatBtn: "Delete folder", renameCatField: "New folder name:",
@@ -1771,6 +1835,18 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       document.getElementById('newTaskDate').value = value || '';
       updateTaskDateTrigger();
     }
+    function updateEditTaskDateTrigger() {
+      const input = document.getElementById('editTaskDate');
+      const label = document.getElementById('lblEditTaskDateValue');
+      if (!input || !label) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      label.innerText = input.value ? formatPickerDate(input.value) : s.chooseDate;
+      label.classList.toggle('task-date-placeholder', !input.value);
+    }
+    function setEditTaskDateValue(value) {
+      document.getElementById('editTaskDate').value = value || '';
+      updateEditTaskDateTrigger();
+    }
     function renderDatePicker() {
       const s = STRINGS[lang] || STRINGS.fa;
       const target = datePickerTargetId ? document.getElementById(datePickerTargetId) : null;
@@ -1833,6 +1909,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       if (!target) return;
       target.value = value || '';
       if (datePickerTargetId === 'newTaskDate') updateTaskDateTrigger();
+      if (datePickerTargetId === 'editTaskDate') updateEditTaskDateTrigger();
       target.dispatchEvent(new Event('change', { bubbles: true }));
       closeDatePicker();
     }
@@ -2206,7 +2283,10 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       document.getElementById('newQty').placeholder = s.qtyPh;
       document.getElementById('lblTaskDate').innerText = s.taskDateOptional;
       document.getElementById('btnClearTaskDate').innerText = s.clearDate;
+      document.getElementById('lblEditTaskDate').innerText = s.taskDateOptional;
+      document.getElementById('btnClearEditTaskDate').innerText = s.clearDate;
       updateTaskDateTrigger();
+      updateEditTaskDateTrigger();
       if (document.getElementById('datePickerModal').classList.contains('open')) renderDatePicker();
       document.getElementById('lblSortBtn').innerText = s.sortBtn;
       document.getElementById('lblSortList').innerText = s.sortList;
@@ -2222,6 +2302,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       document.getElementById('lblRenameCatField').innerText = s.renameCatField;
       document.getElementById('btnSaveRenameCat').innerText = s.save;
       document.getElementById('btnDeleteCat').innerText = s.deleteCatBtn;
+      document.getElementById('btnDeleteCat').dataset.step = '0';
 
       document.getElementById('lblHistoryModalTitle').innerText = s.histModalTitle;
       document.getElementById('lblArchiveModalTitle').innerText = s.archModalTitle;
@@ -2364,30 +2445,79 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
     }
 
     async function apiCall(action, payload = {}) {
-      if (!chatId) return;
+      if (!chatId) return null;
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        alert(s.networkErr);
+        return null;
+      }
       const targetTab = payload.listType || activeTab;
-      const res = await fetch('/api/list', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Telegram-Init-Data': (tg && tg.initData) ? tg.initData : '',
-          'X-Merkoo-Session': sessionToken || ''
-        },
-        body: JSON.stringify({
-          action,
-          chatId,
-          inviteKey,
-          listType: targetTab,
-          ...payload
-        })
-      });
-      const data = await res.json();
-      if (data.error) {
-        alert(data.error);
-        return;
+      let data = null;
+      // A 409 means a concurrent edit won and this action was NOT saved,
+      // so re-sending the same action is safe (no duplicate).
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let res;
+        try {
+          const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+          try {
+            res = await fetch('/api/list', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Telegram-Init-Data': (tg && tg.initData) ? tg.initData : '',
+                'X-Merkoo-Session': sessionToken || ''
+              },
+              body: JSON.stringify({
+                action,
+                chatId,
+                inviteKey,
+                listType: targetTab,
+                ...payload
+              }),
+              signal: controller ? controller.signal : undefined
+            });
+          } finally {
+            if (timer) clearTimeout(timer);
+          }
+        } catch (e) {
+          alert(s.networkErr);
+          return null;
+        }
+        data = await res.json().catch(() => null);
+        if (res.status === 409 && data && data.error === 'conflict' && attempt < 2) {
+          await new Promise(r => setTimeout(r, 300 * (attempt + 1)));
+          continue;
+        }
+        if (!res.ok || !data || data.error) {
+          alert(data && data.error === 'conflict' ? s.conflictErr
+            : data && data.error ? data.error : s.networkErr);
+          return null;
+        }
+        break;
+      }
+      if (action === 'all_boards') {
+        allBoardsSummary = Array.isArray(data.boards_summary) ? data.boards_summary : [];
+        renderBoardsModal();
+        return data;
       }
       if (data.session_token) {
         sessionToken = data.session_token;
+        try {
+          const map = JSON.parse(localStorage.getItem('merkoo_sessions') || '{}');
+          map[chatId] = sessionToken;
+          localStorage.setItem('merkoo_sessions', JSON.stringify(map));
+        } catch (e) {}
+      }
+      if (Array.isArray(data.boards)) boards = data.boards;
+      if ((data.owner_id && String(data.owner_id) === String(currentUserId)) || boards.length) isOwner = true;
+      if (typeof data.board_title === 'string') boardTitle = data.board_title;
+      if (data.created_board_id) {
+        const createdId = data.created_board_id;
+        setTimeout(() => switchBoard(createdId), 0);
+      }
+      if (data.deleted_board_id && data.deleted_board_id === chatId) {
+        setTimeout(() => switchBoard(currentUserId), 0);
       }
       shoppingItems = data.items || [];
       todoTasks = data.tasks || [];
@@ -2416,11 +2546,136 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         agentApiNewToken = data.agent_api_token;
       }
       showChatButtons = Boolean(data.show_chat_buttons);
+      renderBoardBar();
+      renderBoardsModal();
       applyLanguageUI();
       render();
       renderCatalogModalList();
       renderHistoryModalList();
       renderArchiveModalList();
+      return data;
+    }
+
+
+    function boardDisplayName(b) {
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (b && b.title) return b.title;
+      if (b && String(b.id) === String(chatId) && boardTitle) return boardTitle;
+      return s.myList;
+    }
+
+    function renderBoardBar() {
+      const bar = document.getElementById('boardBar');
+      if (!bar) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (!boards.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+      bar.hidden = false;
+      let html = '';
+      boards.forEach(b => {
+        const current = String(b.id) === String(chatId);
+        html += '<button type="button" class="board-chip' + (current ? ' current' : '') + '" data-act="switch-board" data-id="' + escapeHtml(b.id) + '">' + (current ? '\u{1F4CC} ' : '') + escapeHtml(boardDisplayName(b)) + '</button>';
+      });
+      html += '<button type="button" class="board-chip" data-act="open-boards">' + escapeHtml(s.createBoard) + '</button>';
+      bar.innerHTML = html;
+    }
+
+    function renderBoardsModal() {
+      const s = STRINGS[lang] || STRINGS.fa;
+      const titleEl = document.getElementById('lblBoardsTitle');
+      if (titleEl) titleEl.textContent = s.boardsTitle;
+      const fieldEl = document.getElementById('lblNewBoardField');
+      if (fieldEl) fieldEl.textContent = s.newBoardField;
+      const createBtn = document.getElementById('btnCreateBoard');
+      if (createBtn) createBtn.textContent = editingBoardId ? s.renameBoard : s.createBoard;
+      const allTitle = document.getElementById('lblAllBoardsTitle');
+      if (allTitle) allTitle.textContent = s.allBoards;
+      const list = document.getElementById('boardsListContainer');
+      if (list) {
+        list.innerHTML = boards.map(b => {
+          const current = String(b.id) === String(chatId);
+          const summary = allBoardsSummary.find(x => String(x.id) === String(b.id));
+          const pending = summary ? (summary.pending_items.length + summary.pending_tasks.length) : null;
+          let row = '<div class="board-row">';
+          row += '<button type="button" class="board-row-main" data-act="switch-board" data-id="' + escapeHtml(b.id) + '"><div class="board-row-name">' + escapeHtml(boardDisplayName(b)) + (current ? ' \u00B7 ' + escapeHtml(s.boardCurrent) : '') + '</div>';
+          if (pending !== null) row += '<div class="board-row-meta">' + pending + ' ' + escapeHtml(s.boardPending) + '</div>';
+          row += '</button>';
+          row += '<button type="button" class="board-row-btn" data-act="pin-board" data-id="' + escapeHtml(b.id) + '">' + escapeHtml(s.pinBoard) + '</button>';
+          row += '<button type="button" class="board-row-btn" data-act="rename-board" data-id="' + escapeHtml(b.id) + '" data-title="' + escapeHtml(b.title || '') + '">' + escapeHtml(s.editBoardName) + '</button>';
+          if (!b.personal) row += '<button type="button" class="board-row-btn danger" data-act="delete-board" data-id="' + escapeHtml(b.id) + '">' + escapeHtml(s.deleteBoard) + '</button>';
+          row += '</div>';
+          return row;
+        }).join('');
+      }
+      const all = document.getElementById('allBoardsContainer');
+      if (all) {
+        all.innerHTML = allBoardsSummary.map(b => {
+          let block = '<div class="all-board-block"><div class="all-board-name">' + escapeHtml(b.title || s.myList) + '</div>';
+          b.pending_items.forEach(t => { block += '<div class="all-board-item">\u{1F534} ' + escapeHtml(t) + '</div>'; });
+          b.pending_tasks.forEach(t => { block += '<div class="all-board-item">\u{1F4DD} ' + escapeHtml(t) + '</div>'; });
+          if (!b.pending_items.length && !b.pending_tasks.length) block += '<div class="all-board-item">\u2014</div>';
+          block += '</div>';
+          return block;
+        }).join('');
+      }
+    }
+
+    async function openBoardsModal() {
+      document.getElementById('boardsModal').classList.add('open');
+      renderBoardsModal();
+      await apiCall('all_boards');
+    }
+
+    function closeBoardsModal() {
+      document.getElementById('boardsModal').classList.remove('open');
+      editingBoardId = null;
+      const inp = document.getElementById('newBoardInput');
+      if (inp) inp.value = '';
+      renderBoardsModal();
+    }
+
+    async function switchBoard(boardId) {
+      if (!boardId || String(boardId) === String(chatId)) { closeBoardsModal(); return; }
+      chatId = String(boardId);
+      inviteKey = '';
+      isOwner = Boolean(currentUserId && String(currentUserId) === boardOwnerOf(chatId)) || boards.some(b => String(b.id) === chatId);
+      try {
+        const map = JSON.parse(localStorage.getItem('merkoo_sessions') || '{}');
+        sessionToken = map[chatId] || '';
+      } catch (e) { sessionToken = ''; }
+      closeBoardsModal();
+      await apiCall('get');
+    }
+
+    async function createOrRenameBoard() {
+      const inp = document.getElementById('newBoardInput');
+      const title = inp.value.trim();
+      if (!title) { inp.focus(); return; }
+      if (editingBoardId) {
+        const target = editingBoardId;
+        const result = await apiCall('rename_board', { boardId: target, title });
+        if (!result) return;
+        editingBoardId = null;
+        inp.value = '';
+        await apiCall('all_boards');
+      } else {
+        const result = await apiCall('create_board', { title });
+        if (!result) return;
+        inp.value = '';
+      }
+    }
+
+    function pinBoard(boardId) {
+      const query = 'b:' + boardId;
+      if (tg && typeof tg.switchInlineQuery === 'function') {
+        tg.switchInlineQuery(query, ['users', 'groups', 'channels']);
+      }
+    }
+
+    async function deleteBoard(boardId) {
+      const s = STRINGS[lang] || STRINGS.fa;
+      if (!window.confirm(s.deleteBoardConfirm)) return;
+      await apiCall('delete_board', { boardId });
+      await apiCall('all_boards');
     }
 
     function toggleExpand(key) {
@@ -2465,22 +2720,29 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       if (isOpen) setTimeout(() => document.getElementById('newItem').focus(), 40);
     }
 
-    function createDirectCategory() {
+    async function createDirectCategory() {
       const inp = document.getElementById('directCatInput');
       const name = inp.value.trim();
       if (!name) return;
+      // Do NOT filter to the new (empty) folder: there is no visible
+      // filter bar to get back from, so every other folder would vanish
+      // until refresh. Keep showing all folders; just preselect the new
+      // folder for the next item.
+      selectedCategoryFilter = 'ALL';
+      ddValues.newCategory = name;
+      if (!openLocalFolders.includes(name)) openLocalFolders.push(name);
+      const result = await apiCall('add_cat', { category: name });
+      if (!result) return; // keep the typed name for retry
       inp.value = '';
       document.getElementById('newCatBox').classList.remove('open');
       document.getElementById('btnAddCatTop').classList.remove('active-panel');
-      selectedCategoryFilter = name;
-      ddValues.newCategory = name;
-      apiCall('add_cat', { category: name });
     }
 
     function openRenameCatModal(oldName) {
       if (!oldName) return;
       renamingOldCatName = oldName;
       document.getElementById('btnDeleteCat').setAttribute('data-cat', oldName);
+      resetDeleteCatButton();
       const inp = document.getElementById('renameCatInput');
       inp.value = oldName;
       document.getElementById('renameCatModal').classList.add('open');
@@ -2500,14 +2762,15 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         return;
       }
       const oldName = renamingOldCatName;
+      const result = await apiCall('rename_cat', { oldCategory: oldName, newCategory: newName });
+      if (!result) return; // modal stays open with the typed name
       closeRenameCatModal();
-
       if (selectedCategoryFilter === oldName) selectedCategoryFilter = newName;
       if (ddValues.newCategory === oldName) ddValues.newCategory = newName;
       if (openLocalFolders.includes(oldName)) {
         openLocalFolders = openLocalFolders.map(c => c === oldName ? newName : c);
       }
-      await apiCall('rename_cat', { oldCategory: oldName, newCategory: newName });
+      render();
     }
 
     function renderCategories(canEdit) {
@@ -2762,6 +3025,9 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       const container = document.getElementById('listContainer');
       const rawList = activeTab === 'shopping' ? shoppingItems : todoTasks;
 
+      if (selectedCategoryFilter !== 'ALL' && !categories.includes(selectedCategoryFilter)) {
+        selectedCategoryFilter = 'ALL';
+      }
       const filteredList = rawList.filter(item => {
         if (activeTab === 'shopping') {
           if (!shouldDisplayShoppingItem(item)) return false;
@@ -2933,7 +3199,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       \`;
     }
 
-    function addItem() {
+    async function addItem() {
       const s = STRINGS[lang] || STRINGS.fa;
       const titleInput = document.getElementById('newItem');
       const qtyInput = document.getElementById('newQty');
@@ -2957,6 +3223,8 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         return;
       }
 
+      const result = await apiCall('add', { title, qty, count, unit, price, category, due_date: dueDate || null });
+      if (!result) return; // keep the form filled for retry
       titleInput.value = '';
       qtyInput.value = '';
       countInput.value = '';
@@ -2964,7 +3232,6 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       setTaskDateValue('');
       ddValues.newUnit = 'pcs';
       populateUnitSelects();
-      apiCall('add', { title, qty, count, unit, price, category, due_date: dueDate || null });
     }
 
     function toggleItem(itemId) {
@@ -3336,7 +3603,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       renderCategories(isOwner || viewerCanEdit);
       document.getElementById('catProdPrice').focus();
     }
-    function saveCatalogItem() {
+    async function saveCatalogItem() {
       const s = STRINGS[lang] || STRINGS.fa;
       const nameInp = document.getElementById('catProdName');
       const priceInp = document.getElementById('catProdPrice');
@@ -3351,11 +3618,12 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         openNewCatPrompt();
         return;
       }
+      const result = await apiCall('save_catalog', { title, price, unit, category });
+      if (!result) return;
       nameInp.value = '';
       priceInp.value = '';
       ddValues.catProdUnit = 'pcs';
       populateUnitSelects();
-      apiCall('save_catalog', { title, price, unit, category });
     }
     function deleteCatalogItem(catalogId) {
       apiCall('del_catalog', { catalogId });
@@ -3371,6 +3639,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       const orderedCats = getSortedCategories();
       document.getElementById('editTitleInput').value = item.title || '';
       document.getElementById('editQtyInput').value = item.qty || '';
+      setEditTaskDateValue(editingListType === 'tasks' ? (item.due_date || '') : '');
       document.getElementById('editCountInput').value = safeCount(item.count) ?? '';
       const currentPrice = getItemUnitPrice(item);
       document.getElementById('editPriceInput').value = currentPrice > 0 ? currentPrice : '';
@@ -3381,6 +3650,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       renderCustomDropdown('editCatSelect', orderedCats.map(c => ({ value: c, label: c })), ddValues.editCatSelect, '\u{1F4C2}');
 
       const metaRow = document.getElementById('editShopMetaRow');
+      const editTaskDateRow = document.getElementById('editTaskDateRow');
       const catGroup = document.getElementById('editCatGroup');
       const editPriceGrp = document.getElementById('editPriceGroup');
 
@@ -3389,9 +3659,11 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         metaRow.classList.toggle('no-price-mode', !useCatalog);
         editPriceGrp.style.display = useCatalog ? 'flex' : 'none';
         catGroup.style.display = 'flex';
+        editTaskDateRow.style.display = 'none';
       } else {
         metaRow.style.display = 'none';
         catGroup.style.display = 'none';
+        editTaskDateRow.style.display = 'grid';
       }
 
       document.getElementById('editModal').classList.add('open');
@@ -3414,6 +3686,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       const rawPriceStr = document.getElementById('editPriceInput').value.trim();
       const price = rawPriceStr === '' ? 0 : safeNum(rawPriceStr, 0, 1000000000000, 0);
       const category = (ddValues.editCatSelect || '').trim();
+      const dueDate = editingListType === 'tasks' ? document.getElementById('editTaskDate').value : '';
       if (!title) return;
       if (editingListType === 'shopping' && (!categories.length || !category)) {
         alert(s.catRequiredAlert);
@@ -3424,10 +3697,8 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       const tabToSave = editingListType;
       const saveBtn = document.getElementById('btnSaveEdit');
       saveBtn.disabled = true;
-      closeEditModal();
-
       try {
-        await apiCall('edit', {
+        const result = await apiCall('edit', {
           itemId: idToSave,
           listType: tabToSave,
           title,
@@ -3436,8 +3707,10 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
           unit,
           price,
           category,
-          clearCatalog: Boolean(clearCatalogLink || rawPriceStr === '' || price === 0)
+          due_date: dueDate || null,
+          clearCatalog: Boolean(useCatalog && (clearCatalogLink || rawPriceStr === '' || price === 0))
         });
+        if (result) closeEditModal();
       } finally {
         saveBtn.disabled = false;
       }
@@ -3461,6 +3734,14 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
     function removeCategory(name) {
       if (selectedCategoryFilter === name) selectedCategoryFilter = 'ALL';
       apiCall('del_cat', { category: name });
+    }
+    function resetDeleteCatButton() {
+      const btn = document.getElementById('btnDeleteCat');
+      if (!btn) return;
+      const s = STRINGS[lang] || STRINGS.fa;
+      btn.dataset.step = '0';
+      btn.textContent = s.deleteCatBtn;
+      btn.classList.remove('confirming');
     }
 
     function setChatButtons(show) {
@@ -3548,6 +3829,32 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
         case 'clear-archive':
           clearArchive();
           break;
+        case 'open-boards':
+          openBoardsModal();
+          break;
+        case 'close-boards':
+          closeBoardsModal();
+          break;
+        case 'switch-board':
+          switchBoard(actEl.getAttribute('data-id'));
+          break;
+        case 'create-board':
+          createOrRenameBoard();
+          break;
+        case 'rename-board': {
+          editingBoardId = actEl.getAttribute('data-id');
+          const inp = document.getElementById('newBoardInput');
+          inp.value = actEl.getAttribute('data-title') || '';
+          renderBoardsModal();
+          inp.focus();
+          break;
+        }
+        case 'pin-board':
+          pinBoard(actEl.getAttribute('data-id'));
+          break;
+        case 'delete-board':
+          deleteBoard(actEl.getAttribute('data-id'));
+          break;
         case 'open-settings':
           openSettings();
           break;
@@ -3592,6 +3899,9 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
           break;
         case 'clear-task-date':
           setTaskDateValue('');
+          break;
+        case 'clear-edit-task-date':
+          setEditTaskDateValue('');
           break;
         case 'open-date-picker':
           openDatePicker(actEl.getAttribute('data-target'));
@@ -3710,11 +4020,21 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
           e.stopPropagation();
           openRenameCatModal(actEl.getAttribute('data-cat'));
           break;
-        case 'remove-cat':
+        case 'remove-cat': {
           e.stopPropagation();
+          const delBtn = document.getElementById('btnDeleteCat');
+          if (actEl === delBtn && delBtn.dataset.step !== '1') {
+            const s = STRINGS[lang] || STRINGS.fa;
+            delBtn.dataset.step = '1';
+            delBtn.textContent = s.deleteCatSure;
+            delBtn.classList.add('confirming');
+            break;
+          }
           removeCategory(actEl.getAttribute('data-cat'));
           document.getElementById('renameCatModal').classList.remove('open');
+          resetDeleteCatButton();
           break;
+        }
         case 'toggle-folder':
           toggleLocalFolder(actEl.getAttribute('data-cat'));
           break;

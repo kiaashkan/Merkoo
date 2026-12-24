@@ -4,8 +4,16 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // worker.js
 import { DurableObject } from "cloudflare:workers";
 import { getMiniAppHtml } from "./miniapp.js";
-var APP_VERSION = "v3.39.2";
+var APP_VERSION = "v3.40.2";
 var TRUSTED_WEBHOOK_ORIGIN = "https://merkoo.kiaashkan.workers.dev";
+// Forks must set the WEBHOOK_ORIGIN var to their own Worker origin so the
+// webhook (and the /api/list Origin check) point at their deployment, not
+// the original author's. Unset = the original deployment above.
+function webhookOrigin(env) {
+  const o = String((env && env.WEBHOOK_ORIGIN) || "").trim().replace(/\/+$/, "");
+  return /^https:\/\/[^\s/]+$/.test(o) ? o : TRUSTED_WEBHOOK_ORIGIN;
+}
+__name(webhookOrigin, "webhookOrigin");
 var WALLET_ADDRESS = "UQB6Wphj-CHN1kSwU5fzgMUval6SdJljEhX-52q5qP-yKbTg";
 var ALLOWED_UNITS = ["pcs", "kg", "g", "pack", "tray", "bottle", "l"];
 var ALLOWED_CURRENCIES = ["IRR", "IRT", "USD", "EUR", "GBP"];
@@ -18,6 +26,81 @@ var MAX_PRICE_VAL = 1e12;
 var ipRateLimitMap = /* @__PURE__ */ new Map();
 var userRateLimitMap = /* @__PURE__ */ new Map();
 var boardRateLimitMap = /* @__PURE__ */ new Map();
+// v3.40.1 security caps: a single DO storage value is limited to 128 KiB,
+// so board JSON is stored chunked (see readBoardData/writeBoardData).
+var BOARD_CHUNK_CHARS = 3e4;
+var MAX_BOARD_JSON_CHARS = 25e5;
+var MAX_LIST_ITEMS = 500;
+var MAX_CATALOG_ITEMS = 500;
+var MAX_PARTNERS = 100;
+var MAX_ARCHIVE_TOTAL = 4e3;
+var MAX_BACKUP_REGISTERED = 5e3;
+function boardChunkKey(gen, i) { return "board_data:" + gen + ":" + i; }
+__name(boardChunkKey, "boardChunkKey");
+function isBoardManifest(v) {
+  return Boolean(v && typeof v === "object" && v._merkoo_chunks === 1 &&
+    /^[0-9]+-[a-f0-9]{16}$/.test(String(v.gen || "")) &&
+    Number.isInteger(v.count) && v.count >= 1 && v.count <= Math.ceil(MAX_BOARD_JSON_CHARS / BOARD_CHUNK_CHARS));
+}
+__name(isBoardManifest, "isBoardManifest");
+// Reads chunked board data, falling back to the legacy single-key
+// "board_data" object written by <= v3.40.0 (back-compat migration path:
+// legacy boards are re-written chunked on their next save).
+async function readBoardData(storage) {
+  const raw = await storage.get("board_data");
+  if (!raw || typeof raw !== "object") return raw || null;
+  if (raw._merkoo_chunks !== 1) return raw;
+  if (!isBoardManifest(raw)) throw new Error("storage_corrupt: bad board manifest");
+  const keys = Array.from({ length: raw.count }, (_, i) => boardChunkKey(raw.gen, i));
+  const map = await storage.get(keys);
+  let json = "";
+  for (const k of keys) {
+    const part = map instanceof Map ? map.get(k) : map && map[k];
+    if (typeof part !== "string") throw new Error("storage_corrupt: missing board chunk");
+    json += part;
+  }
+  const data = JSON.parse(json);
+  if (!data || typeof data !== "object") throw new Error("storage_corrupt: bad board json");
+  return data;
+}
+__name(readBoardData, "readBoardData");
+async function writeBoardData(storage, incoming) {
+  const json = JSON.stringify(incoming);
+  if (json.length > MAX_BOARD_JSON_CHARS) {
+    return { ok: false, error: "storage_limit_exceeded", status: 507 };
+  }
+  const chunks = [];
+  for (let i = 0; i < json.length;) {
+    let end = Math.min(json.length, i + BOARD_CHUNK_CHARS);
+    // Never split a surrogate pair across chunks.
+    if (end < json.length) {
+      const c = json.charCodeAt(end - 1);
+      if (c >= 55296 && c <= 56319) end -= 1;
+    }
+    chunks.push(json.slice(i, end));
+    i = end;
+  }
+  if (!chunks.length) chunks.push("{}");
+  const prev = await storage.get("board_data");
+  const gen = String(Number(incoming.doc_rev) || 0) + "-" + genRandom128BitHex().slice(0, 16);
+  const entries = {};
+  chunks.forEach((part, i) => { entries[boardChunkKey(gen, i)] = part; });
+  await storage.put(entries);
+  // Manifest last: readers keep seeing the previous complete board
+  // until the new chunks are fully written.
+  await storage.put("board_data", {
+    _merkoo_chunks: 1, gen, count: chunks.length,
+    doc_rev: Number(incoming.doc_rev) || 0,
+    owner_id: String(incoming.owner_id || ""), chat_id: String(incoming.chat_id || ""),
+    json_chars: json.length
+  });
+  if (isBoardManifest(prev) && prev.gen !== gen) {
+    const oldKeys = Array.from({ length: prev.count }, (_, i) => boardChunkKey(prev.gen, i));
+    try { await storage.delete(oldKeys); } catch (e) { /* orphan chunks are harmless */ }
+  }
+  return { ok: true };
+}
+__name(writeBoardData, "writeBoardData");
 // Durable Object storage and permission enforcement.
 var MerkooBoardDO = class extends DurableObject {
   static {
@@ -107,7 +190,7 @@ var MerkooBoardDO = class extends DurableObject {
       let record = null;
       if (/^[0-9]{5,20}$/.test(userId)) {
         record = await this.ctx.storage.get("agent_api:" + userId);
-        if (!record && userId === chatIdForAgent) {
+        if (!record && userId === boardOwnerIdFromId(chatIdForAgent)) {
           record = await this.ctx.storage.get("agent_api");
         }
       }
@@ -124,7 +207,7 @@ var MerkooBoardDO = class extends DurableObject {
         } else {
           await this.ctx.storage.delete("agent_api:" + userId);
         }
-        if (userId === chatIdForAgent) {
+        if (userId === boardOwnerIdFromId(chatIdForAgent)) {
           await this.ctx.storage.delete("agent_api");
         }
       }
@@ -132,9 +215,54 @@ var MerkooBoardDO = class extends DurableObject {
         headers: { "Content-Type": "application/json" }
       });
     }
+    if (url.pathname === "/do/agent-api-touch") {
+      // Atomic conditional touch: only update last_used_at if the stored
+      // hash still matches, so a revoked/rotated token cannot be
+      // resurrected by an in-flight request holding the old record.
+      const userId = String(body.userId || "");
+      const chatIdForAgent = String(body.chatId || "");
+      const hash = String(body.hash || "");
+      if (!/^[0-9]{5,20}$/.test(userId) || !/^[a-f0-9]{64}$/.test(hash)) {
+        return new Response(JSON.stringify({ ok: false, revoked: true }), { headers: { "Content-Type": "application/json" } });
+      }
+      let record = await this.ctx.storage.get("agent_api:" + userId);
+      if (!record && userId === boardOwnerIdFromId(chatIdForAgent)) {
+        record = await this.ctx.storage.get("agent_api");
+      }
+      if (!record || String(record.hash || "") !== hash) {
+        return new Response(JSON.stringify({ ok: false, revoked: true }), { headers: { "Content-Type": "application/json" } });
+      }
+      record.last_used_at = sanitizeNumber(body.last_used_at, 0, Date.now() + 864e5, Date.now());
+      record.user_id = userId;
+      await this.ctx.storage.put("agent_api:" + userId, record);
+      if (userId === boardOwnerIdFromId(chatIdForAgent)) {
+        await this.ctx.storage.delete("agent_api");
+      }
+      return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
+    }
+    if (url.pathname === "/do/agent-token-index-touch") {
+      const hash = String(body.hash || "");
+      if (!/^[a-f0-9]{64}$/.test(hash)) {
+        return new Response(JSON.stringify({ ok: false, revoked: true }), { headers: { "Content-Type": "application/json" } });
+      }
+      const record = await this.ctx.storage.get("agent_token:" + hash);
+      if (!record || typeof record !== "object") {
+        return new Response(JSON.stringify({ ok: false, revoked: true }), { headers: { "Content-Type": "application/json" } });
+      }
+      record.last_used_at = sanitizeNumber(body.last_used_at, 0, Date.now() + 864e5, Date.now());
+      await this.ctx.storage.put("agent_token:" + hash, record);
+      return new Response(JSON.stringify({ ok: true }), { headers: { "Content-Type": "application/json" } });
+    }
     const chatId = String(body.chatId || "");
     if (url.pathname === "/do/get") {
-      const data = await this.ctx.storage.get("board_data");
+      let data;
+      try {
+        data = await readBoardData(this.ctx.storage);
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: "storage_error" }), {
+          status: 500, headers: { "Content-Type": "application/json" }
+        });
+      }
       const permBlocked = await this.ctx.storage.get("perm_blocked_map");
       if (data && permBlocked && typeof permBlocked === "object") {
         data._perm_blocked_map = permBlocked;
@@ -147,9 +275,17 @@ var MerkooBoardDO = class extends DurableObject {
       const incoming = body.chatData;
       const isOwnerSecurityAction = Boolean(body.isOwnerSecurityAction);
       const actorId = String(body.actorId || "");
-      const current = await this.ctx.storage.get("board_data");
+      let current;
+      try {
+        current = await readBoardData(this.ctx.storage);
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: "storage_error" }), {
+          status: 500, headers: { "Content-Type": "application/json" }
+        });
+      }
       let permBlocked = await this.ctx.storage.get("perm_blocked_map") || {};
-      const isActorOwner = actorId === chatId;
+      const boardOwnerId = String((current && current.owner_id) || (incoming && incoming.owner_id) || boardOwnerIdFromId(chatId));
+      const isActorOwner = actorId === boardOwnerId;
       const existingPartner = Boolean(current && current.active_partners && Object.hasOwn(current.active_partners, actorId));
       const joiningWithInvite = Boolean(
         current && !isActorOwner && !existingPartner && body.isJoiningWithInvite && body.inviteKey &&
@@ -158,10 +294,19 @@ var MerkooBoardDO = class extends DurableObject {
         !(Array.isArray(current.blocked_partners) && current.blocked_partners.includes(actorId)) &&
         Object.keys(current.active_partners || {}).length < 100
       );
+      // Optimistic concurrency: a save based on a stale doc_rev must not
+      // silently overwrite a concurrent edit. Callers retry on 409.
+      if (current && body.expectedRev !== null && body.expectedRev !== undefined &&
+          Number(current.doc_rev) !== Number(body.expectedRev) &&
+          (isActorOwner || existingPartner || joiningWithInvite)) {
+        return new Response(JSON.stringify({ ok: false, error: "conflict", current_rev: Number(current.doc_rev) || 0 }), {
+          status: 409, headers: { "Content-Type": "application/json" }
+        });
+      }
       if (isOwnerSecurityAction && !isActorOwner) {
         return new Response(JSON.stringify({ ok: false, revoked: true }), { status: 403 });
       }
-      if (isOwnerSecurityAction && String(actorId) === chatId) {
+      if (isOwnerSecurityAction && isActorOwner) {
         if (body.blockUid) {
           permBlocked[String(body.blockUid)] = 1;
           await this.ctx.storage.put("perm_blocked_map", permBlocked);
@@ -182,11 +327,25 @@ var MerkooBoardDO = class extends DurableObject {
       if (current && !isActorOwner) {
         const needsDefaultsMigration = sanitizeNumber(current.defaults_version, 0, 2, 0) < 2;
         incoming.chat_id = chatId;
+        incoming.owner_id = current.owner_id || boardOwnerId;
+        incoming.board_title = current.board_title || "";
+        incoming.boards = Array.isArray(current.boards) ? current.boards : [];
+        incoming.deleted = current.deleted === true;
+        incoming.categories_isolated = current.categories_isolated === true;
         incoming.defaults_version = 2;
-        incoming.use_catalog = needsDefaultsMigration ? false : current.use_catalog === true;
-        incoming.show_unit_badge = needsDefaultsMigration ? false : current.show_unit_badge === true;
-        incoming.cat_sort = needsDefaultsMigration || !ALLOWED_SORTS.includes(current.cat_sort) ? "count" : current.cat_sort;
-        incoming.item_sort_mode = ALLOWED_ITEM_SORT_MODES.includes(current.item_sort_mode) ? current.item_sort_mode : "status";
+        // An edit-permitted partner may change the board display settings
+        // the UI offers them; a view-only partner / invite joiner may not.
+        const partnerCanEditSettings = existingPartner && current.active_partners[actorId].can_edit === true;
+        incoming.use_catalog = needsDefaultsMigration ? false
+          : partnerCanEditSettings ? incoming.use_catalog === true : current.use_catalog === true;
+        incoming.show_unit_badge = needsDefaultsMigration ? false
+          : partnerCanEditSettings ? incoming.show_unit_badge === true : current.show_unit_badge === true;
+        incoming.cat_sort = needsDefaultsMigration ? "count"
+          : partnerCanEditSettings && ALLOWED_SORTS.includes(incoming.cat_sort) ? incoming.cat_sort
+          : ALLOWED_SORTS.includes(current.cat_sort) ? current.cat_sort : "count";
+        incoming.item_sort_mode = partnerCanEditSettings && ALLOWED_ITEM_SORT_MODES.includes(incoming.item_sort_mode)
+          ? incoming.item_sort_mode
+          : ALLOWED_ITEM_SORT_MODES.includes(current.item_sort_mode) ? current.item_sort_mode : "status";
         incoming.invite_token = current.invite_token;
         incoming.auth_epoch = current.auth_epoch;
         incoming.partner_can_edit = needsDefaultsMigration ? false : current.partner_can_edit === true;
@@ -219,7 +378,19 @@ var MerkooBoardDO = class extends DurableObject {
       }
       delete incoming._perm_blocked_map;
       incoming.doc_rev = (current && Number(current.doc_rev) || 0) + 1;
-      await this.ctx.storage.put("board_data", incoming);
+      let written;
+      try {
+        written = await writeBoardData(this.ctx.storage, incoming);
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false, error: "storage_error" }), {
+          status: 500, headers: { "Content-Type": "application/json" }
+        });
+      }
+      if (!written.ok) {
+        return new Response(JSON.stringify({ ok: false, error: written.error }), {
+          status: written.status || 507, headers: { "Content-Type": "application/json" }
+        });
+      }
       return new Response(JSON.stringify({ ok: true, data: incoming }), {
         headers: { "Content-Type": "application/json" }
       });
@@ -242,9 +413,14 @@ async function loadBoardState(env, chatId) {
     method: "POST",
     body: JSON.stringify({ chatId: String(chatId) })
   });
+  // A storage failure must never look like "no board" (that would let a
+  // later save overwrite real data with a fresh empty board).
+  if (res.status >= 500) throw new Error("storage_error");
   if (!res.ok) return null;
   const parsed = await res.json();
-  await registerChatForBackup(env, chatId);
+  // NOTE: loading must not register the chat for backup. Registration
+  // happens only on a real save (saveBoardState), otherwise unauthenticated
+  // requests could evict real boards from the backup registry.
   return parsed.data || null;
 }
 var memoryBackupRegistered = new Set();
@@ -252,18 +428,23 @@ async function registerChatForBackup(env, chatId) {
   try {
     const cid = String(chatId || "");
     if (!cid || memoryBackupRegistered.has(cid)) return;
-    memoryBackupRegistered.add(cid);
     const sysStub = getBoardStub(env, "system_meta");
-    await sysStub.fetch("https://do.internal/do/backup-register", {
+    const res = await sysStub.fetch("https://do.internal/do/backup-register", {
       method: "POST",
       body: JSON.stringify({ chatId: cid })
     });
+    if (!res.ok) return;
+    // Bounded memory: evict oldest registrations past the cap.
+    while (memoryBackupRegistered.size >= MAX_BACKUP_REGISTERED) {
+      memoryBackupRegistered.delete(memoryBackupRegistered.values().next().value);
+    }
+    memoryBackupRegistered.add(cid);
   } catch (err) {
   }
 }
 __name(registerChatForBackup, "registerChatForBackup");
 __name(loadBoardState, "loadBoardState");
-async function saveBoardState(env, chatData, actorId, options = {}) {
+async function saveBoardStateDetailed(env, chatData, actorId, options = {}) {
   const cid = String(chatData.chat_id);
   const stub = getBoardStub(env, `board_${cid}`);
   const res = await stub.fetch("https://do.internal/do/save", {
@@ -278,14 +459,61 @@ async function saveBoardState(env, chatData, actorId, options = {}) {
       isJoiningWithInvite: Boolean(options.isJoiningWithInvite),
       inviteKey: options.inviteKey || "",
       blockUid: options.blockUid || null,
-      unblockUid: options.unblockUid || null
+      unblockUid: options.unblockUid || null,
+      expectedRev: options.force ? null
+        : options.expectedRev !== undefined ? options.expectedRev
+        : (Number(chatData.doc_rev) || null)
     })
   });
-  if (!res.ok) return false;
-  const out = await res.json();
-  return Boolean(out && out.ok && !out.revoked);
+  const out = await res.json().catch(() => null);
+  if (out && out.ok && !out.revoked) {
+    // Sync the authoritative saved state back into the caller's copy:
+    // doc_rev (so a second sequential save is not a false conflict) and
+    // any fields the DO normalized/reverted (so API responses never
+    // claim a value that was not actually stored).
+    if (out.data && typeof out.data === "object") {
+      chatData.doc_rev = out.data.doc_rev;
+      for (const f of ["use_catalog", "show_unit_badge", "cat_sort", "item_sort_mode",
+        "board_title", "partner_can_edit", "auto_archive_old", "currency", "lang",
+        "show_chat_buttons", "categories_isolated", "deleted"]) {
+        if (f in out.data) chatData[f] = out.data[f];
+      }
+    }
+    // Real save of a real board: only now register it for daily backup.
+    await registerChatForBackup(env, cid);
+    return { ok: true };
+  }
+  if (out && out.error === "conflict") {
+    return { ok: false, error: "conflict", status: 409 };
+  }
+  if (out && (out.error === "storage_error" || out.error === "storage_limit_exceeded")) {
+    return { ok: false, error: out.error, status: res.status >= 500 ? res.status : 507 };
+  }
+  if (res.status >= 500) return { ok: false, error: "storage_error", status: res.status };
+  return { ok: false, error: "revoked", status: 403 };
+}
+__name(saveBoardStateDetailed, "saveBoardStateDetailed");
+async function saveBoardState(env, chatData, actorId, options = {}) {
+  return (await saveBoardStateDetailed(env, chatData, actorId, options)).ok;
 }
 __name(saveBoardState, "saveBoardState");
+// Distinct storage failure (500/507) vs permission denial (403).
+function saveFailureResponse(result, t) {
+  if (result && result.error === "conflict") {
+    return jsonResponse({ error: "conflict" }, 409);
+  }
+  if (result && (result.error === "storage_error" || result.error === "storage_limit_exceeded")) {
+    return jsonResponse({ error: result.error }, result.status || 507);
+  }
+  return jsonResponse({ error: t.permDenied }, 403);
+}
+__name(saveFailureResponse, "saveFailureResponse");
+function saveFailedText(lang) {
+  return lang === "en"
+    ? "\u26A0\uFE0F Could not save \u2014 please try again."
+    : "\u26A0\uFE0F \u0630\u062E\u06CC\u0631\u0647 \u0646\u0634\u062F \u2014 \u0644\u0637\u0641\u0627\u064B \u062F\u0648\u0628\u0627\u0631\u0647 \u062A\u0644\u0627\u0634 \u06A9\u0646\u06CC\u062F.";
+}
+__name(saveFailedText, "saveFailedText");
 
 // Agent API: one token per authorized user (owner or edit-permitted manager). The token can read the board,
 // add shopping items/tasks, and complete/reopen them. It cannot delete items,
@@ -386,8 +614,8 @@ __name(createAgentApiToken, "createAgentApiToken");
 async function revokeAgentApiToken(env, chatId, userId) {
   const old = await getAgentApiRecord(env, chatId, userId);
   const cleared = await setAgentApiRecord(env, chatId, userId, null);
-  if (old && old.hash) await deleteAgentTokenIndex(env, String(old.hash));
-  return cleared;
+  const indexDeleted = old && old.hash ? await deleteAgentTokenIndex(env, String(old.hash)) : true;
+  return Boolean(cleared && indexDeleted);
 }
 __name(revokeAgentApiToken, "revokeAgentApiToken");
 async function authenticateAgentApi(request, env) {
@@ -409,23 +637,24 @@ async function authenticateAgentApi(request, env) {
 __name(authenticateAgentApi, "authenticateAgentApi");
 async function touchAgentApiRecord(env, auth) {
   const now = Date.now();
-  if (auth.record.last_used_at && now - Number(auth.record.last_used_at) <= 3600000) return;
+  if (auth.record.last_used_at && now - Number(auth.record.last_used_at) <= 3600000) return true;
+  // Conditional touches inside each DO: if the token was revoked or
+  // rotated after authentication, the stored hash no longer matches
+  // (or the index entry is gone) and nothing is written back.
+  const boardTouch = await doJsonRequest(env, `board_${auth.chatId}`, "/do/agent-api-touch", {
+    chatId: auth.chatId, userId: auth.userId, hash: auth.hash, last_used_at: now
+  });
+  if (!boardTouch || !boardTouch.ok) return false;
+  const indexTouch = await doJsonRequest(env, "system_meta", "/do/agent-token-index-touch", {
+    hash: auth.hash, last_used_at: now
+  });
+  if (!indexTouch || !indexTouch.ok) return false;
   auth.record.last_used_at = now;
-  auth.record.user_id = auth.userId;
-  await Promise.all([
-    setAgentApiRecord(env, auth.chatId, auth.userId, auth.record),
-    putAgentTokenIndex(env, auth.hash, {
-      chat_id: auth.chatId,
-      user_id: auth.userId,
-      access: "read_write",
-      created_at: sanitizeNumber(auth.record.created_at, 0, now + 864e5, now),
-      last_used_at: now
-    })
-  ]);
+  return true;
 }
 __name(touchAgentApiRecord, "touchAgentApiRecord");
 function agentActorName(chatData, auth) {
-  if (String(auth.userId) === String(auth.chatId)) return "Agent API";
+  if (String(auth.userId) === boardOwnerId(chatData)) return "Agent API";
   const partner = chatData.active_partners && chatData.active_partners[auth.userId];
   const name = partner ? sanitizeText(partner.name || "", 80) : "";
   return name ? `${name} (Agent API)` : "Agent API";
@@ -499,6 +728,7 @@ function buildAgentSummary(chatData, url) {
     version: APP_VERSION,
     generated_at: new Date().toISOString(),
     access: "read_write",
+    board: { id: String(chatData.chat_id), title: chatData.board_title || "" },
     categories: chatData.categories || [],
     reminder: {
       has_pending: pendingShopping.length + pendingTasks.length > 0,
@@ -640,8 +870,10 @@ async function handleAgentApiRequest(request, url, env) {
   const actorName = agentActorName(chatData, auth);
   const todayIso = tehranDateString(new Date());
   if (sweepOldDoneItems(chatData, todayIso)) {
-    await saveBoardState(env, chatData, auth.userId);
-    await syncPinnedMessage(chatData, env);
+    const sweepSave = await saveBoardStateDetailed(env, chatData, auth.userId);
+    if (sweepSave.ok) await syncPinnedMessage(chatData, env);
+    // On conflict the mutation below re-saves from this copy only if it
+    // still matches; a summary read simply re-sweeps next time.
   }
   if (url.pathname === "/api/agent/v1/summary" && request.method === "GET") {
     return agentJsonResponse(buildAgentSummary(chatData, url));
@@ -712,8 +944,8 @@ async function handleAgentApiRequest(request, url, env) {
       user: actorName,
       userId: auth.userId
     });
-    const saved = await saveBoardState(env, chatData, auth.userId);
-    if (!saved) return agentJsonResponse({ ok: false, error: "save_failed" }, 500);
+    const saved = await saveBoardStateDetailed(env, chatData, auth.userId);
+    if (!saved.ok) return agentJsonResponse({ ok: false, error: saved.error === "conflict" ? "conflict" : "save_failed" }, saved.status || 500);
     await syncPinnedMessage(chatData, env);
     return agentJsonResponse({
       ok: true,
@@ -808,8 +1040,8 @@ async function handleAgentApiRequest(request, url, env) {
         userId: auth.userId
       });
     }
-    const saved = await saveBoardState(env, chatData, auth.userId);
-    if (!saved) return agentJsonResponse({ ok: false, error: "save_failed" }, 500);
+    const saved = await saveBoardStateDetailed(env, chatData, auth.userId);
+    if (!saved.ok) return agentJsonResponse({ ok: false, error: saved.error === "conflict" ? "conflict" : "save_failed" }, saved.status || 500);
     await syncPinnedMessage(chatData, env);
     return agentJsonResponse({
       ok: true,
@@ -940,7 +1172,7 @@ async function createSessionToken(userObj, authDateSec, chatId, userEpoch, botTo
 __name(createSessionToken, "createSessionToken");
 function getExpectedUserEpoch(chatData, userId) {
   const uid = String(userId);
-  if (uid === String(chatData.chat_id)) {
+  if (uid === boardOwnerId(chatData)) {
     return String(chatData.auth_epoch || "");
   }
   if (Object.hasOwn(chatData.active_partners, uid) && chatData.active_partners[uid].auth_epoch) {
@@ -949,7 +1181,11 @@ function getExpectedUserEpoch(chatData, userId) {
   return "";
 }
 __name(getExpectedUserEpoch, "getExpectedUserEpoch");
-async function verifySessionToken(token, expectedChatId, chatData, botToken) {
+// Stateless part of session verification (signature, board id, expiry).
+// Safe to run before any Durable Object access or board rate-limit
+// accounting, so unauthenticated requests cannot lock out a victim board
+// or pollute the backup registry. Epoch (revocation) still needs board data.
+async function verifySessionTokenStateless(token, expectedChatId, botToken) {
   try {
     if (!token || !botToken || token.length > 1024) return null;
     const parts = String(token).split(".");
@@ -965,17 +1201,24 @@ async function verifySessionToken(token, expectedChatId, chatData, botToken) {
     if (String(data.cid) !== String(expectedChatId)) {
       return null;
     }
-    const expectedEpoch = getExpectedUserEpoch(chatData, data.id);
-    if (!expectedEpoch || !timingSafeEqualStr(String(data.ep), expectedEpoch)) {
-      return null;
-    }
     return {
       user: { id: String(data.id), first_name: sanitizeText(data.name || "User", 60) },
-      authDate: sanitizeNumber(data.iat, 1, nowSec + 60, nowSec)
+      authDate: sanitizeNumber(data.iat, 1, nowSec + 60, nowSec),
+      epoch: String(data.ep || "")
     };
   } catch (e) {
     return null;
   }
+}
+__name(verifySessionTokenStateless, "verifySessionTokenStateless");
+async function verifySessionToken(token, expectedChatId, chatData, botToken) {
+  const stateless = await verifySessionTokenStateless(token, expectedChatId, botToken);
+  if (!stateless) return null;
+  const expectedEpoch = getExpectedUserEpoch(chatData, stateless.user.id);
+  if (!expectedEpoch || !timingSafeEqualStr(stateless.epoch, expectedEpoch)) {
+    return null;
+  }
+  return { user: stateless.user, authDate: stateless.authDate };
 }
 __name(verifySessionToken, "verifySessionToken");
 async function verifyTelegramInitData(initData, botToken, maxAgeSec = 1800) {
@@ -1060,6 +1303,87 @@ function isValidTelegramId(id) {
   return /^-?\d{1,16}$/.test(String(id || ""));
 }
 __name(isValidTelegramId, "isValidTelegramId");
+// Multi-board: a board id is either the owner's Telegram id (personal board),
+// a group chat id (negative), or "<ownerId>-<8 hex>" for a named board
+// (one list per chat, pinned in that chat).
+function isValidBoardId(id) {
+  return /^-?\d{1,16}$/.test(String(id || "")) || /^\d{1,16}-[a-f0-9]{8}$/.test(String(id || ""));
+}
+__name(isValidBoardId, "isValidBoardId");
+function boardOwnerIdFromId(boardId) {
+  const str = String(boardId || "");
+  const named = str.match(/^(\d{1,16})-[a-f0-9]{8}$/);
+  return named ? named[1] : str;
+}
+__name(boardOwnerIdFromId, "boardOwnerIdFromId");
+function boardOwnerId(chatData) {
+  if (chatData && isValidTelegramId(chatData.owner_id)) return String(chatData.owner_id);
+  return boardOwnerIdFromId(chatData && chatData.chat_id);
+}
+__name(boardOwnerId, "boardOwnerId");
+function isBoardOwner(chatData, userId) {
+  return Boolean(userId) && String(userId) === boardOwnerId(chatData);
+}
+__name(isBoardOwner, "isBoardOwner");
+function sanitizeBoardRegistry(boards, ownerId) {
+  if (!Array.isArray(boards)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const b of boards) {
+    if (!b || typeof b !== "object") continue;
+    const id = String(b.id || "");
+    if (!isValidBoardId(id) || id === String(ownerId) || seen.has(id)) continue;
+    // Named boards must belong to this owner; group boards are negative ids.
+    if (!id.startsWith("-") && boardOwnerIdFromId(id) !== String(ownerId)) continue;
+    seen.add(id);
+    out.push({ id, title: sanitizeText(b.title || "", 60) });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+__name(sanitizeBoardRegistry, "sanitizeBoardRegistry");
+function boardRegistryList(personalData, ownerId) {
+  const oid = String(ownerId);
+  const personalTitle = personalData && personalData.board_title ? sanitizeText(personalData.board_title, 60) : "";
+  return [
+    { id: oid, title: personalTitle, personal: true },
+    ...sanitizeBoardRegistry(personalData && personalData.boards, oid).map((b) => ({ ...b, personal: false }))
+  ];
+}
+__name(boardRegistryList, "boardRegistryList");
+async function loadPersonalBoard(env, ownerId) {
+  const raw = await loadBoardState(env, String(ownerId));
+  return normalizeChatData(raw, String(ownerId));
+}
+__name(loadPersonalBoard, "loadPersonalBoard");
+async function boardsForOwner(env, ownerId, currentData = null) {
+  const personal = currentData && String(currentData.chat_id) === String(ownerId)
+    ? currentData
+    : await loadPersonalBoard(env, ownerId);
+  return boardRegistryList(personal, ownerId);
+}
+__name(boardsForOwner, "boardsForOwner");
+async function allBoardsSummary(env, ownerId) {
+  const boards = await boardsForOwner(env, ownerId);
+  const out = [];
+  for (const b of boards) {
+    const raw = await loadBoardState(env, b.id);
+    if (!raw) continue;
+    const data = normalizeChatData(raw, b.id);
+    if (data.deleted) continue;
+    out.push({
+      id: b.id,
+      title: data.board_title || b.title || "",
+      personal: b.personal,
+      pending_items: (data.items || []).filter((i) => !i.done).map((i) => sanitizeText(i.title || "", 160)),
+      pending_tasks: (data.tasks || []).filter((i) => !i.done).map((i) => sanitizeText(i.title || "", 160)),
+      done_items: (data.items || []).filter((i) => i.done).length,
+      done_tasks: (data.tasks || []).filter((i) => i.done).length
+    });
+  }
+  return out;
+}
+__name(allBoardsSummary, "allBoardsSummary");
 function isSafeStringKey(str) {
   const s = String(str || "").trim();
   return Boolean(s) && !FORBIDDEN_KEYS.includes(s.toLowerCase());
@@ -1070,9 +1394,9 @@ function sanitizeText(str, maxLen = 160) {
 }
 __name(sanitizeText, "sanitizeText");
 function sanitizeIsoDate(str) {
-  const s = String(str || "").trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  return (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+  // Real calendar check (2026-99-99 / 2026-02-30 must not reach Date math
+  // in sweepOldDoneItems, where they threw RangeError -> HTTP 500).
+  return sanitizeOptionalIsoDate(str) || (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 }
 __name(sanitizeIsoDate, "sanitizeIsoDate");
 function sanitizeOptionalIsoDate(str) {
@@ -1171,6 +1495,10 @@ function normalizeChatData(chatData, chatId) {
   const cidStr = String(chatId);
   const def = {
     chat_id: cidStr,
+    owner_id: boardOwnerIdFromId(cidStr),
+    board_title: "",
+    boards: [],
+    deleted: false,
     doc_rev: 1,
     invite_token: genRandom128BitHex(),
     auth_epoch: genRandom128BitHex(),
@@ -1210,6 +1538,12 @@ function normalizeChatData(chatData, chatId) {
     chatData.partner_can_edit = false;
   }
   chatData.chat_id = String(chatData.chat_id || cidStr);
+  if (!isValidTelegramId(chatData.owner_id)) chatData.owner_id = boardOwnerIdFromId(chatData.chat_id);
+  chatData.owner_id = String(chatData.owner_id);
+  chatData.board_title = sanitizeText(chatData.board_title || "", 60);
+  chatData.boards = sanitizeBoardRegistry(chatData.boards, chatData.owner_id);
+  chatData.deleted = chatData.deleted === true;
+  chatData.categories_isolated = chatData.categories_isolated === true;
   chatData.doc_rev = sanitizeNumber(chatData.doc_rev, 1, 1e9, 1);
   if (!chatData.invite_token || typeof chatData.invite_token !== "string" || chatData.invite_token.length < 32) {
     chatData.invite_token = genRandom128BitHex();
@@ -1247,7 +1581,7 @@ function normalizeChatData(chatData, chatId) {
       }
     }
   }
-  chatData.active_partners = safePartners;
+  chatData.active_partners = Object.fromEntries(Object.entries(safePartners).slice(0, MAX_PARTNERS));
   const savedAnalytics = chatData.analytics && typeof chatData.analytics === "object" ? chatData.analytics : {};
   chatData.analytics = {
     opens_total: sanitizeNumber(savedAnalytics.opens_total, 0, 1e12, 0),
@@ -1276,22 +1610,33 @@ function normalizeChatData(chatData, chatId) {
   }
   chatData.cat_updated_at = safeCatUpdated;
   if (!Array.isArray(chatData.catalog)) chatData.catalog = [];
+  chatData.catalog = chatData.catalog.filter((c) => c && typeof c === "object").slice(0, MAX_CATALOG_ITEMS);
   chatData.catalog.forEach((c) => {
     if (!c.id) c.id = genShortId();
+    c.title = sanitizeText(c.title || "", 160);
+    c.category = sanitizeText(c.category || "", 50);
     c.price = sanitizeNumber(c.price, 0, MAX_PRICE_VAL, 0);
     c.unit = ALLOWED_UNITS.includes(c.unit) ? c.unit : "pcs";
   });
   if (!Array.isArray(chatData.items)) chatData.items = [];
+  chatData.items = chatData.items.filter((it) => it && typeof it === "object").slice(0, MAX_LIST_ITEMS);
   chatData.items.forEach((it) => {
-    if (!it.id) it.id = genShortId();
+    if (!/^[A-Za-z0-9-]{1,32}$/.test(String(it.id || ""))) it.id = genShortId();
+    it.title = sanitizeText(it.title || "", 160);
+    it.qty = sanitizeText(it.qty || "", 160);
+    it.category = sanitizeText(it.category || "", 50);
     it.due_date = null;
     it.count = sanitizeCount(it.count);
     it.price = sanitizeNumber(it.price, 0, MAX_PRICE_VAL, 0);
     it.unit = ALLOWED_UNITS.includes(it.unit) ? it.unit : "pcs";
   });
   if (!Array.isArray(chatData.tasks)) chatData.tasks = [];
+  chatData.tasks = chatData.tasks.filter((tk) => tk && typeof tk === "object").slice(0, MAX_LIST_ITEMS);
   chatData.tasks.forEach((tk) => {
-    if (!tk.id) tk.id = genShortId();
+    if (!/^[A-Za-z0-9-]{1,32}$/.test(String(tk.id || ""))) tk.id = genShortId();
+    tk.title = sanitizeText(tk.title || "", 160);
+    tk.qty = sanitizeText(tk.qty || "", 160);
+    tk.category = sanitizeText(tk.category || "", 50);
     tk.due_date = sanitizeOptionalIsoDate(tk.due_date);
   });
   if (!Array.isArray(chatData.history)) {
@@ -1327,6 +1672,21 @@ function normalizeChatData(chatData, chatId) {
       }
     }
     chatData.archives[uid] = clean;
+  }
+  // Bound the whole board: archives are newest-first, so trim the oldest
+  // entries from the largest archive until the board-wide cap holds.
+  let archiveTotal = 0;
+  for (const arc of Object.values(chatData.archives)) archiveTotal += arc.purchases.length + arc.tasks.length;
+  while (archiveTotal > MAX_ARCHIVE_TOTAL) {
+    let largest = null;
+    for (const arc of Object.values(chatData.archives)) {
+      for (const kind of ["purchases", "tasks"]) {
+        if (arc[kind].length && (!largest || arc[kind].length > largest.length)) largest = arc[kind];
+      }
+    }
+    if (!largest) break;
+    largest.pop();
+    archiveTotal -= 1;
   }
   return chatData;
 }
@@ -1390,7 +1750,7 @@ function sweepOldDoneItems(chatData, todayIso) {
       if (!it || !it.done) continue;
       const d = typeof it.bought_date === "string" ? it.bought_date : "";
       if (d && d > cutoff) continue;
-      const buyerId = /^\d{1,16}$/.test(String(it.bought_by || "")) ? String(it.bought_by) : String(chatData.chat_id);
+      const buyerId = /^\d{1,16}$/.test(String(it.bought_by || "")) ? String(it.bought_by) : boardOwnerId(chatData);
       const buyerName = chatData.active_partners && chatData.active_partners[buyerId] && typeof chatData.active_partners[buyerId].name === "string" ? chatData.active_partners[buyerId].name : "";
       const [removed] = list.splice(i, 1);
       archiveItemEntry(chatData, buyerId, buyerName, kind, removed, removed.bought_date || today);
@@ -1415,7 +1775,7 @@ __name(sweepOldDoneItems, "sweepOldDoneItems");
 function isUserBlocked(chatData, userId) {
   const uid = String(userId || "");
   if (!isValidTelegramId(uid)) return true;
-  if (uid === String(chatData.chat_id)) return false;
+  if (uid === boardOwnerId(chatData)) return false;
   if (Array.isArray(chatData.blocked_partners) && chatData.blocked_partners.includes(uid)) {
     return true;
   }
@@ -1502,8 +1862,7 @@ __name(findCatalogMatch, "findCatalogMatch");
 function hasEditAccess(chatData, userId) {
   if (!isValidTelegramId(userId)) return false;
   const uid = String(userId);
-  const ownerId = String(chatData.chat_id);
-  if (uid === ownerId) return true;
+  if (uid === boardOwnerId(chatData)) return true;
   if (isUserBlocked(chatData, uid)) return false;
   if (!Object.hasOwn(chatData.active_partners, uid)) {
     return false;
@@ -1555,6 +1914,42 @@ function formatItemLine(entry, lang = "fa", isShop = true, showUnitBadge = true,
   return `${mark}${icon} ${nameHtml}${unitHtml}${noteHtml}${dueHtml}`;
 }
 __name(formatItemLine, "formatItemLine");
+// Telegram hard limits: message text 4096 chars, 100 inline buttons,
+// callback_data 64 bytes. A big board must degrade to a truncated view
+// (full board stays in the Mini App), never a silently failing edit.
+var TG_TEXT_LIMIT = 4000;
+var TG_MAX_BUTTONS = 100;
+function truncateTelegramText(text, limit = TG_TEXT_LIMIT) {
+  const str = String(text || "");
+  if (str.length <= limit) return str;
+  let cut = str.lastIndexOf("\n", limit - 40);
+  if (cut < 200) cut = limit - 40;
+  let out = str.slice(0, cut).replace(/<[^>]*$/, "").replace(/&[#A-Za-z0-9]*$/, "");
+  for (const tag of ["blockquote", "b", "i", "s", "code"]) {
+    const opens = (out.match(new RegExp("<" + tag + ">", "g")) || []).length;
+    const closes = (out.match(new RegExp("</" + tag + ">", "g")) || []).length;
+    for (let i = closes; i < opens; i++) out += "</" + tag + ">";
+  }
+  return out + "\n\u2026";
+}
+__name(truncateTelegramText, "truncateTelegramText");
+function enforceTelegramKeyboard(keyboard) {
+  const enc = new TextEncoder();
+  let total = 0;
+  const rows = [];
+  for (const row of keyboard) {
+    const kept = [];
+    for (const btn of row) {
+      if (btn.callback_data && enc.encode(String(btn.callback_data)).length > 64) continue;
+      if (total >= TG_MAX_BUTTONS) continue;
+      kept.push(btn);
+      total++;
+    }
+    if (kept.length) rows.push(kept);
+  }
+  return rows;
+}
+__name(enforceTelegramKeyboard, "enforceTelegramKeyboard");
 async function renderTelegramMessage(chatData, env) {
   const lang = chatData.lang || "fa";
   const t = I18N[lang] || I18N.fa;
@@ -1564,7 +1959,7 @@ async function renderTelegramMessage(chatData, env) {
   const tasks = chatData.tasks || [];
   const shopDone = items.filter((i) => i.done).length;
   const taskDone = tasks.filter((i) => i.done).length;
-  let html = `${t.boardHeader}
+  let html = `${chatData.board_title ? `${dir}\u{1F4CB} <b>${escapeHtml(chatData.board_title)}</b> \u2014 Merkoo` : t.boardHeader}
 ${dir}\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501
 `;
   if (items.length > 0) {
@@ -1664,7 +2059,15 @@ ${dir}<b>${escapeHtml(t.tabShop)} (${shopDone}/${items.length})</b>
   const inviteToken = chatData.invite_token;
   const miniAppUrl = `https://t.me/${botUsername}/${appShortName}?startapp=${chatData.chat_id}_${inviteToken}`;
   keyboard.push([{ text: t.openApp, url: miniAppUrl }]);
-  return { text: html, reply_markup: { inline_keyboard: keyboard } };
+  // Keep the Open-app row even when item buttons filled the budget:
+  // enforceTelegramKeyboard drops from the end, so reserve its slot by
+  // trimming item rows first when over the cap.
+  let btnTotal = keyboard.reduce((a, r) => a + r.length, 0);
+  while (btnTotal > TG_MAX_BUTTONS && keyboard.length > 2) {
+    btnTotal -= keyboard[keyboard.length - 2].length;
+    keyboard.splice(keyboard.length - 2, 1);
+  }
+  return { text: truncateTelegramText(html), reply_markup: { inline_keyboard: enforceTelegramKeyboard(keyboard) } };
 }
 // Preserve the user's manual order within each status group while keeping pending purchases first.
 function sortShoppingItems(items, chatData) {
@@ -1679,7 +2082,12 @@ async function syncPinnedMessage(chatData, env) {
   if (allIds.length === 0) return;
   const view = await renderTelegramMessage(chatData, env);
   const deadIds = [];
-  await Promise.all(allIds.map(async (msgId) => {
+  // Bounded concurrency: up to 40 pinned copies must not fire 40
+  // simultaneous editMessageText calls on every board change.
+  const queue = [...allIds];
+  await Promise.all(Array.from({ length: Math.min(5, queue.length) }, async () => {
+    while (queue.length) {
+      const msgId = queue.shift();
     try {
       const res = await tgApi("editMessageText", {
         inline_message_id: msgId,
@@ -1695,11 +2103,25 @@ async function syncPinnedMessage(chatData, env) {
       }
     } catch (e) {
     }
+    }
   }));
   if (deadIds.length > 0) {
     chatData.inline_message_ids = allIds.filter((id) => !deadIds.includes(id));
     chatData.inline_message_id = chatData.inline_message_ids[chatData.inline_message_ids.length - 1] || null;
-    await saveBoardState(env, chatData, chatData.chat_id, { requireEditAccess: false });
+    const saved = await saveBoardStateDetailed(env, chatData, boardOwnerId(chatData), { requireEditAccess: false });
+    if (!saved.ok && saved.error === "conflict") {
+      // Someone edited meanwhile: reload and remove only the dead ids
+      // from the fresh copy instead of overwriting their edit.
+      const freshRaw = await loadBoardState(env, chatData.chat_id);
+      if (freshRaw) {
+        const fresh = normalizeChatData(freshRaw, chatData.chat_id);
+        fresh.inline_message_ids = (fresh.inline_message_ids || []).filter((id) => !deadIds.includes(id));
+        if (deadIds.includes(fresh.inline_message_id)) {
+          fresh.inline_message_id = fresh.inline_message_ids[fresh.inline_message_ids.length - 1] || null;
+        }
+        await saveBoardState(env, fresh, boardOwnerId(fresh), { requireEditAccess: false });
+      }
+    }
   }
 }
 __name(syncPinnedMessage, "syncPinnedMessage");
@@ -1722,7 +2144,7 @@ async function autoMaintenanceIfNeeded(env) {
     }
     const secretToken = await getWebhookSecret(env.BOT_TOKEN);
     const hookRes = await tgApi("setWebhook", {
-      url: `${TRUSTED_WEBHOOK_ORIGIN}/webhook`,
+      url: `${webhookOrigin(env)}/webhook`,
       secret_token: secretToken
     }, env);
     if (!hookRes || !hookRes.ok) {
@@ -1731,6 +2153,8 @@ async function autoMaintenanceIfNeeded(env) {
     await tgApi("setMyCommands", {
       commands: [
         { command: "start", description: "\u{1F680} Start / \u0633\u0627\u062E\u062A \u0648 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0644\u06CC\u0633\u062A" },
+        { command: "boards", description: "\u{1F4CB} All my lists / \u0647\u0645\u0647 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627\u06CC \u0645\u0646" },
+        { command: "newboard", description: "\u2795 New list / \u0644\u06CC\u0633\u062A \u062C\u062F\u06CC\u062F" },
         { command: "lang", description: "\u{1F310} \u062A\u063A\u06CC\u06CC\u0631 \u0632\u0628\u0627\u0646 (\u0641\u0627\u0631\u0633\u06CC / English)" }
       ]
     }, env);
@@ -1830,20 +2254,29 @@ async function runDailyBackup(env) {
     const sysStub = getBoardStub(env, "system_meta");
     const regRes = await sysStub.fetch("https://do.internal/do/backup-registry", { method: "POST", body: JSON.stringify({}) });
     const reg = regRes.ok ? await regRes.json() : { chats: [] };
-    const chatIds = Array.isArray(reg.chats) ? reg.chats : [];
-    const boards = {};
-    for (const cid of chatIds) {
-      const data = await loadBoardState(env, cid);
-      if (data) boards[cid] = data;
-    }
+    const chatIds = Array.isArray(reg.chats) ? reg.chats.slice(0, MAX_BACKUP_REGISTERED) : [];
     const now = new Date();
-    const payload = JSON.stringify({
-      app: "Merkoo",
-      version: APP_VERSION,
-      exported_at: now.toISOString(),
-      board_count: Object.keys(boards).length,
-      boards
-    }, null, 2);
+    // Batched parallel loads (a strictly sequential loop over thousands
+    // of boards risks the cron time/subrequest budget) and an
+    // incrementally built payload string instead of holding every board
+    // object plus a second pretty-printed copy in RAM.
+    const parts = [];
+    let boardCount = 0;
+    for (let i = 0; i < chatIds.length; i += 20) {
+      const batch = chatIds.slice(i, i + 20);
+      const loaded = await Promise.all(batch.map(async (cid) => {
+        try { return [cid, await loadBoardState(env, cid)]; }
+        catch (e) { return [cid, null]; } // one corrupt board must not abort the backup
+      }));
+      for (const [cid, data] of loaded) {
+        if (!data) continue;
+        parts.push(JSON.stringify(cid) + ":" + JSON.stringify(data));
+        boardCount++;
+      }
+    }
+    const payload = "{\"app\":\"Merkoo\",\"version\":" + JSON.stringify(APP_VERSION) +
+      ",\"exported_at\":" + JSON.stringify(now.toISOString()) +
+      ",\"board_count\": " + boardCount + ",\"boards\":{" + parts.join(",") + "}}";
     const accessToken = await getGoogleAccessToken(env);
     const folderId = await driveFindOrCreateBackupFolder(env, accessToken);
     const fileName = `merkoo-backup-${tehranDateString(now)}.json`;
@@ -1852,10 +2285,10 @@ async function runDailyBackup(env) {
       last_backup_at: now.toISOString(),
       last_backup_file_id: uploaded.id || null,
       last_backup_file_name: fileName,
-      last_backup_boards: Object.keys(boards).length,
+      last_backup_boards: boardCount,
       last_backup_ok: true
     });
-    return { ok: true, fileId: uploaded.id || null, boards: Object.keys(boards).length };
+    return { ok: true, fileId: uploaded.id || null, boards: boardCount };
   } catch (err) {
     try {
       await setBackupMeta(env, { last_backup_at: new Date().toISOString(), last_backup_ok: false, last_backup_error: String(err && err.message || err).slice(0, 300) });
@@ -1867,7 +2300,7 @@ async function runDailyBackup(env) {
 __name(runDailyBackup, "runDailyBackup");
 // Safe data shaping for the Mini App client.
 function buildClientPayload(chatData, viewerId, sessionToken = null, extra = null) {
-  const isOwner = String(viewerId) === String(chatData.chat_id);
+  const isOwner = isBoardOwner(chatData, viewerId);
   const canEdit = hasEditAccess(chatData, viewerId);
   const safePartnersForOwner = {};
   if (isOwner) {
@@ -1877,6 +2310,9 @@ function buildClientPayload(chatData, viewerId, sessionToken = null, extra = nul
   }
   const res = {
     chat_id: chatData.chat_id,
+    board_id: chatData.chat_id,
+    board_title: chatData.board_title || "",
+    owner_id: boardOwnerId(chatData),
     lang: chatData.lang,
     currency: chatData.currency,
     use_catalog: chatData.use_catalog,
@@ -1948,25 +2384,34 @@ var worker_default = {
     }
     if (url.pathname === "/api/list" && request.method === "POST") {
       const reqOrigin = request.headers.get("Origin");
-      if (reqOrigin && reqOrigin !== url.origin && reqOrigin !== TRUSTED_WEBHOOK_ORIGIN) {
+      if (reqOrigin && reqOrigin !== url.origin && reqOrigin !== webhookOrigin(env)) {
         return jsonResponse({ error: "Forbidden origin" }, 403);
       }
       const initHeader = request.headers.get("X-Telegram-Init-Data") || "";
       const sessHeader = request.headers.get("X-Merkoo-Session") || "";
       const initVerification = await verifyTelegramInitData(initHeader, env.BOT_TOKEN, 1800);
-      if (!initVerification) {
-        const clientIp = request.headers.get("CF-Connecting-IP") || "anon";
-        if (!checkBoundedRateLimit(ipRateLimitMap, 8e3, `ip_${clientIp}`, 90, 6e4)) {
-          return jsonResponse({ error: "Too many unauthenticated requests from this IP." }, 429);
-        }
-      }
       const body = await readBoundedJsonStream(request, MAX_BODY_BYTES);
       if (!body) {
         return jsonResponse({ error: "Invalid or oversized JSON payload" }, 400);
       }
       const chatId = String(body.chatId || "");
-      if (!isValidTelegramId(chatId)) {
+      if (!isValidBoardId(chatId)) {
         return jsonResponse({ error: "Invalid chatId" }, 400);
+      }
+      // Stateless authentication BEFORE board rate-limit accounting and
+      // BEFORE any Durable Object access: an unauthenticated request must
+      // not consume the victim board's quota, instantiate its DO, or
+      // register it for backup.
+      let statelessSession = null;
+      if (!initVerification && sessHeader) {
+        statelessSession = await verifySessionTokenStateless(sessHeader, chatId, env.BOT_TOKEN);
+      }
+      if (!initVerification && !statelessSession) {
+        const clientIp = request.headers.get("CF-Connecting-IP") || "anon";
+        if (!checkBoundedRateLimit(ipRateLimitMap, 8e3, `ip_${clientIp}`, 90, 6e4)) {
+          return jsonResponse({ error: "Too many unauthenticated requests from this IP." }, 429);
+        }
+        return jsonResponse({ error: "Unauthorized: Session expired or revoked. Please reopen Merkoo from Telegram." }, 401);
       }
       if (!checkBoundedRateLimit(boardRateLimitMap, 1e4, `brd_${chatId}`, 120, 6e4)) {
         return jsonResponse({ error: "This board is receiving too many requests. Please wait a moment." }, 429);
@@ -1976,11 +2421,11 @@ var worker_default = {
       let verifiedUser = initVerification ? initVerification.user : null;
       let authDateSec = initVerification ? initVerification.authDate : 0;
       let authenticatedViaFreshInitData = Boolean(initVerification);
-      if (!verifiedUser && sessHeader && rawStored) {
-        const sessResult = await verifySessionToken(sessHeader, chatId, chatData, env.BOT_TOKEN);
-        if (sessResult) {
-          verifiedUser = sessResult.user;
-          authDateSec = sessResult.authDate;
+      if (!verifiedUser && statelessSession && rawStored) {
+        const expectedEpoch = getExpectedUserEpoch(chatData, statelessSession.user.id);
+        if (expectedEpoch && timingSafeEqualStr(statelessSession.epoch, expectedEpoch)) {
+          verifiedUser = statelessSession.user;
+          authDateSec = statelessSession.authDate;
         }
       }
       if (!verifiedUser) {
@@ -1992,19 +2437,24 @@ var worker_default = {
         return jsonResponse({ error: "Too many requests. Please wait a moment." }, 429);
       }
       const t = I18N[chatData.lang] || I18N.fa;
+      const ownerId = boardOwnerId(chatData);
+      const viewerIsOwner = userId === ownerId;
       if (!rawStored && userId !== chatId) {
+        return jsonResponse({ error: t.permDenied }, 403);
+      }
+      if (chatData.deleted) {
         return jsonResponse({ error: t.permDenied }, 403);
       }
       let needsDoWrite = Boolean(rawStored && sanitizeNumber(rawStored.defaults_version, 0, 2, 0) < 2);
       let isJoiningWithInvite = false;
       let joiningInviteKey = "";
-      if (userId === chatId) {
+      if (viewerIsOwner) {
         const hadFullToken = Boolean(
           rawStored && rawStored.invite_token && String(rawStored.invite_token).length >= 32 && rawStored.auth_epoch && String(rawStored.auth_epoch).length >= 32
         );
         if (!hadFullToken) needsDoWrite = true;
       }
-      if (userId !== chatId) {
+      if (!viewerIsOwner) {
         if (isUserBlocked(chatData, userId)) {
           return jsonResponse({ error: t.permDenied }, 403);
         }
@@ -2032,18 +2482,35 @@ var worker_default = {
       const currentUserEpoch = getExpectedUserEpoch(chatData, userId);
       const issuedSessionToken = authenticatedViaFreshInitData && !sessHeader && currentUserEpoch ? await createSessionToken(verifiedUser, authDateSec, chatId, currentUserEpoch, env.BOT_TOKEN) : null;
       if (body.action === "get") {
-        sweepOldDoneItems(chatData, new Date().toISOString().slice(0, 10));
-        needsDoWrite = true;
+        if (viewerIsOwner && chatId !== ownerId && !chatData.categories_isolated) {
+          // Boards created before categories were isolated inherited the
+          // personal board's folders; drop inherited empty ones once.
+          const personalForCats = await loadPersonalBoard(env, ownerId);
+          const personalCats = new Set(personalForCats.categories || []);
+          const usedCats = new Set([
+            ...(chatData.items || []).map((i) => i.category),
+            ...(chatData.catalog || []).map((c) => c.category)
+          ]);
+          chatData.categories = (chatData.categories || []).filter((c) => !personalCats.has(c) || usedCats.has(c));
+          chatData.categories_isolated = true;
+          needsDoWrite = true;
+        }
+        if (sweepOldDoneItems(chatData, new Date().toISOString().slice(0, 10))) {
+          needsDoWrite = true;
+        }
         if (needsDoWrite) {
-          const saved = await saveBoardState(env, chatData, userId, {
+          const saved = await saveBoardStateDetailed(env, chatData, userId, {
             requireEditAccess: false,
             isJoiningWithInvite,
             inviteKey: joiningInviteKey,
             recordVisit: true
           });
-          if (!saved && isJoiningWithInvite) {
-            return jsonResponse({ error: t.permDenied }, 403);
+          if (!saved.ok && isJoiningWithInvite) {
+            return saveFailureResponse(saved, t);
           }
+          // Non-joining read: the board loaded fine; a conflict/storage
+          // failure on the opportunistic migration/sweep write is
+          // retried on the next open instead of failing the read.
         }
         const analytics = chatData.analytics;
         analytics.opens_total = Math.min(1e12, analytics.opens_total + 1);
@@ -2053,8 +2520,107 @@ var worker_default = {
         analytics.last_visit_at = Date.now();
         const agentExtra = hasEditAccess(chatData, userId)
           ? { agent_api: publicAgentApiStatus(await getAgentApiRecord(env, chatId, userId)) }
-          : null;
+          : {};
+        if (viewerIsOwner) {
+          agentExtra.boards = await boardsForOwner(env, ownerId, chatData);
+        }
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken, agentExtra));
+      }
+
+      if (["create_board", "rename_board", "delete_board", "all_boards"].includes(body.action)) {
+        if (!viewerIsOwner) {
+          return jsonResponse({ error: t.permDenied }, 403);
+        }
+        if (body.action === "all_boards") {
+          return jsonResponse({ ok: true, boards_summary: await allBoardsSummary(env, ownerId) });
+        }
+        const personal = String(chatData.chat_id) === ownerId ? chatData : await loadPersonalBoard(env, ownerId);
+        if (body.action === "create_board") {
+          const title = sanitizeText(body.title || "", 60);
+          if (!title) return jsonResponse({ error: "board_title_required" }, 400);
+          if (sanitizeBoardRegistry(personal.boards, ownerId).length >= 20) {
+            return jsonResponse({ error: "board_limit" }, 400);
+          }
+          const newBoardId = `${ownerId}-${genRandom128BitHex().slice(0, 8)}`;
+          const newBoard = normalizeChatData(null, newBoardId);
+          newBoard.owner_id = ownerId;
+          newBoard.board_title = title;
+          newBoard.categories_isolated = true;
+          newBoard.lang = chatData.lang;
+          newBoard.currency = chatData.currency;
+          const createdSave = await saveBoardStateDetailed(env, newBoard, ownerId, { requireEditAccess: false });
+          if (!createdSave.ok) return saveFailureResponse(createdSave, t);
+          let registrySave = null;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) {
+              const freshPersonal = await loadPersonalBoard(env, ownerId);
+              personal.boards = freshPersonal.boards;
+              personal.doc_rev = freshPersonal.doc_rev;
+            }
+            if (!sanitizeBoardRegistry(personal.boards, ownerId).some((b) => b.id === newBoardId)) {
+              personal.boards = [...sanitizeBoardRegistry(personal.boards, ownerId), { id: newBoardId, title }];
+            }
+            registrySave = await saveBoardStateDetailed(env, personal, ownerId, { requireEditAccess: false });
+            if (registrySave.ok || registrySave.error !== "conflict") break;
+          }
+          if (!registrySave.ok) return saveFailureResponse(registrySave, t);
+          return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken, {
+            boards: boardRegistryList(personal, ownerId),
+            created_board_id: newBoardId
+          }));
+        }
+        const targetBoardId = String(body.boardId || "");
+        if (!isValidBoardId(targetBoardId)) {
+          return jsonResponse({ error: "invalid_board" }, 400);
+        }
+        const targetRaw = targetBoardId === String(chatData.chat_id) ? chatData : await loadBoardState(env, targetBoardId);
+        if (!targetRaw) return jsonResponse({ error: "board_not_found" }, 404);
+        const target = normalizeChatData(targetRaw, targetBoardId);
+        if (boardOwnerId(target) !== ownerId) {
+          return jsonResponse({ error: t.permDenied }, 403);
+        }
+        if (body.action === "rename_board") {
+          const title = sanitizeText(body.title || "", 60);
+          if (!title && targetBoardId !== ownerId) return jsonResponse({ error: "board_title_required" }, 400);
+          target.board_title = title;
+          const renameSave = await saveBoardStateDetailed(env, target, ownerId, { requireEditAccess: false });
+          if (!renameSave.ok) return saveFailureResponse(renameSave, t);
+          if (targetBoardId === ownerId) {
+            personal.board_title = title;
+          } else {
+            personal.boards = sanitizeBoardRegistry(personal.boards, ownerId).map((b) => b.id === targetBoardId ? { ...b, title } : b);
+          }
+          if (String(personal.chat_id) !== String(target.chat_id)) {
+            const personalSave = await saveBoardStateDetailed(env, personal, ownerId, { requireEditAccess: false });
+            if (!personalSave.ok) return saveFailureResponse(personalSave, t);
+          }
+          const current = targetBoardId === String(chatData.chat_id) ? target : chatData;
+          return jsonResponse(buildClientPayload(current, userId, issuedSessionToken, {
+            boards: boardRegistryList(personal, ownerId)
+          }));
+        }
+        // delete_board: personal board cannot be deleted
+        if (targetBoardId === ownerId) {
+          return jsonResponse({ error: "cannot_delete_personal_board" }, 400);
+        }
+        target.deleted = true;
+        target.items = [];
+        target.tasks = [];
+        target.active_partners = {};
+        target.blocked_partners = [];
+        target.invite_token = genRandom128BitHex();
+        target.selected_item = null;
+        const deleteSave = await saveBoardStateDetailed(env, target, ownerId, { requireEditAccess: false });
+        if (!deleteSave.ok) return saveFailureResponse(deleteSave, t);
+        await syncPinnedMessage(target, env);
+        personal.boards = sanitizeBoardRegistry(personal.boards, ownerId).filter((b) => b.id !== targetBoardId);
+        const personalDeleteSave = await saveBoardStateDetailed(env, personal, ownerId, { requireEditAccess: false });
+        if (!personalDeleteSave.ok) return saveFailureResponse(personalDeleteSave, t);
+        const currentAfterDelete = targetBoardId === String(chatData.chat_id) ? personal : chatData;
+        return jsonResponse(buildClientPayload(currentAfterDelete, userId, issuedSessionToken, {
+          boards: boardRegistryList(personal, ownerId),
+          deleted_board_id: targetBoardId
+        }));
       }
       if (body.action === "create_agent_token" || body.action === "revoke_agent_token") {
         if (!hasEditAccess(chatData, userId)) {
@@ -2068,13 +2634,14 @@ var worker_default = {
             agent_api_token: created.token
           }));
         }
-        await revokeAgentApiToken(env, chatId, userId);
+        const revokedOk = await revokeAgentApiToken(env, chatId, userId);
+        if (!revokedOk) return jsonResponse({ error: "Agent token could not be revoked." }, 500);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken, {
           agent_api: publicAgentApiStatus(null)
         }));
       }
       if (["set_partner_access", "remove_partner", "unblock_partner", "rotate_invite", "set_chat_buttons", "set_lang", "wipe_all", "clear_history"].includes(body.action)) {
-        if (userId !== chatId) {
+        if (!viewerIsOwner) {
           return jsonResponse({ error: t.permDenied }, 403);
         }
         let blockUid = null;
@@ -2125,12 +2692,15 @@ var worker_default = {
           chatData.cat_updated_at = {};
           chatData.selected_item = null;
         }
-        await saveBoardState(env, chatData, userId, {
+        const ownerSave = await saveBoardStateDetailed(env, chatData, userId, {
           isOwnerSecurityAction: true,
           blockUid,
           unblockUid
         });
-        if (revokeAgentUid) await revokeAgentApiToken(env, chatId, revokeAgentUid);
+        if (!ownerSave.ok) return saveFailureResponse(ownerSave, t);
+        if (revokeAgentUid && !await revokeAgentApiToken(env, chatId, revokeAgentUid)) {
+          return jsonResponse({ error: "Agent token could not be revoked." }, 500);
+        }
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
@@ -2139,43 +2709,43 @@ var worker_default = {
       }
       if (body.action === "set_currency" && ALLOWED_CURRENCIES.includes(body.currency)) {
         chatData.currency = body.currency;
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
       if (body.action === "set_use_catalog") {
         chatData.use_catalog = Boolean(body.use_catalog);
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
       if (body.action === "set_show_unit_badge") {
         chatData.show_unit_badge = Boolean(body.show_unit_badge);
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
       if (body.action === "set_auto_archive_old") {
         chatData.auto_archive_old = Boolean(body.auto_archive_old);
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
       if (body.action === "set_cat_sort" && ALLOWED_SORTS.includes(body.cat_sort)) {
         chatData.cat_sort = body.cat_sort;
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
       if (body.action === "set_item_sort_mode" && ALLOWED_ITEM_SORT_MODES.includes(body.item_sort_mode)) {
         chatData.item_sort_mode = body.item_sort_mode;
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
@@ -2195,8 +2765,8 @@ var worker_default = {
           chatData.items = targetList.map((item) => item.category === category ? orderedGroup[next++] : item);
         }
         chatData.item_sort_mode = "manual";
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
@@ -2210,8 +2780,8 @@ var worker_default = {
         if (unique.length > 0) {
           chatData.categories = unique.slice(0, 50);
           chatData.cat_sort = "default";
-          const ok = await saveBoardState(env, chatData, userId);
-          if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+          const ok = await saveBoardStateDetailed(env, chatData, userId);
+          if (!ok.ok) return saveFailureResponse(ok, t);
           await syncPinnedMessage(chatData, env);
         }
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
@@ -2232,14 +2802,15 @@ var worker_default = {
             chatData.cat_updated_at[newCat] = Date.now();
             delete chatData.cat_updated_at[oldCat];
           }
-          const ok = await saveBoardState(env, chatData, userId);
-          if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+          const ok = await saveBoardStateDetailed(env, chatData, userId);
+          if (!ok.ok) return saveFailureResponse(ok, t);
           await syncPinnedMessage(chatData, env);
         }
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
       if (body.action === "save_catalog" && body.title) {
         const cleanTitle = sanitizeText(body.title, 160);
+        if (!cleanTitle) return jsonResponse({ error: "title_required" }, 400);
         const price = sanitizeNumber(body.price, 0, MAX_PRICE_VAL, 0);
         const unit = ALLOWED_UNITS.includes(body.unit) ? body.unit : "pcs";
         const category = sanitizeText(body.category, 50);
@@ -2257,8 +2828,8 @@ var worker_default = {
           chatData.catalog.push({ id: genShortId(), title: cleanTitle, price, unit, category });
         }
         chatData.cat_updated_at[category] = Date.now();
-        const ok = await saveBoardState(env, chatData, userId);
-        if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+        const ok = await saveBoardStateDetailed(env, chatData, userId);
+        if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
@@ -2272,8 +2843,8 @@ var worker_default = {
               item.price = 0;
             }
           });
-          const ok = await saveBoardState(env, chatData, userId);
-          if (!ok) return jsonResponse({ error: t.permDenied }, 403);
+          const ok = await saveBoardStateDetailed(env, chatData, userId);
+          if (!ok.ok) return saveFailureResponse(ok, t);
           await syncPinnedMessage(chatData, env);
         }
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
@@ -2287,6 +2858,7 @@ var worker_default = {
           return jsonResponse({ error: "List limit reached (500 items)." }, 400);
         }
         const cleanTitle = sanitizeText(body.title, 160);
+        if (!cleanTitle) return jsonResponse({ error: "title_required" }, 400);
         let finalPrice = sanitizeNumber(body.price, 0, MAX_PRICE_VAL, 0);
         let finalUnit = ALLOWED_UNITS.includes(body.unit) ? body.unit : "pcs";
         let finalCat = sanitizeText(body.category, 50);
@@ -2339,6 +2911,7 @@ var worker_default = {
         });
       } else if (body.action === "edit" && idx >= 0) {
         const cleanTitle = sanitizeText(body.title, 160);
+        if (!cleanTitle) return jsonResponse({ error: "title_required" }, 400);
         const editedPrice = sanitizeNumber(body.price, 0, MAX_PRICE_VAL, 0);
         const editedUnit = ALLOWED_UNITS.includes(body.unit) ? body.unit : chatData[targetKey][idx].unit || "pcs";
         const editedCount = sanitizeCount(body.count);
@@ -2350,6 +2923,17 @@ var worker_default = {
           chatData[targetKey][idx].category = reqCat;
           chatData.cat_updated_at[reqCat] = Date.now();
         }
+        if (Object.prototype.hasOwnProperty.call(body, "due_date")) {
+          const hasDueDate = body.due_date !== undefined && body.due_date !== null && String(body.due_date).trim() !== "";
+          if (targetKey === "items" && hasDueDate) {
+            return jsonResponse({ error: "due_date_tasks_only" }, 400);
+          }
+          const dueDate = hasDueDate ? sanitizeOptionalIsoDate(body.due_date) : null;
+          if (hasDueDate && !dueDate) {
+            return jsonResponse({ error: "invalid_due_date" }, 400);
+          }
+          chatData[targetKey][idx].due_date = targetKey === "tasks" ? dueDate : null;
+        }
         chatData[targetKey][idx].title = cleanTitle;
         chatData[targetKey][idx].qty = sanitizeText(body.qty || "", 160);
         chatData[targetKey][idx].count = editedCount;
@@ -2358,7 +2942,11 @@ var worker_default = {
         if (targetKey === "items") {
           const key = normalizeTitleKey(cleanTitle);
           const cIdx = chatData.catalog.findIndex((c) => normalizeTitleKey(c.title) === key);
-          if (body.clearCatalog || editedPrice === 0) {
+          // Deleting a price-bank entry requires an explicit clear
+          // while the catalog is in use. Editing an item with price 0
+          // (or with use_catalog off, where price is not even shown)
+          // must never silently drop its catalog entry.
+          if (chatData.use_catalog && body.clearCatalog === true) {
             if (cIdx >= 0) {
               chatData.catalog.splice(cIdx, 1);
             }
@@ -2485,6 +3073,10 @@ var worker_default = {
         });
       } else if (body.action === "restore_archived" && body.archiveId) {
         const kind = body.kind === "tasks" ? "tasks" : "purchases";
+        const restoreTargetKey = kind === "tasks" ? "tasks" : "items";
+        if (chatData[restoreTargetKey].length >= MAX_LIST_ITEMS) {
+          return jsonResponse({ error: "List limit reached (500 items)." }, 400);
+        }
         const entry = removeArchivedEntry(chatData, userId, kind, String(body.archiveId));
         if (entry) {
           const restoreKey = kind === "tasks" ? "tasks" : "items";
@@ -2553,14 +3145,25 @@ var worker_default = {
       } else if (body.action === "del_cat" && body.category) {
         const delCat = sanitizeText(body.category, 50);
         chatData.categories = chatData.categories.filter((c) => c !== delCat);
+        // Items must not keep a deleted folder (the folder box would
+        // reappear from orphan items): move them to the first remaining
+        // folder, or remove them when no folder remains.
+        const fallbackCat = chatData.categories[0] || "";
+        if (fallbackCat) {
+          (chatData.items || []).forEach((it) => { if (it.category === delCat) it.category = fallbackCat; });
+          (chatData.catalog || []).forEach((c) => { if (c.category === delCat) c.category = fallbackCat; });
+        } else {
+          chatData.items = (chatData.items || []).filter((it) => it.category !== delCat);
+          chatData.catalog = (chatData.catalog || []).filter((c) => c.category !== delCat);
+        }
         recordHistory(chatData, { type: "category_deleted", title: delCat, category: delCat, user: userName, userId });
         if (Object.hasOwn(chatData.cat_updated_at, delCat)) {
           delete chatData.cat_updated_at[delCat];
         }
       }
-      const saved = await saveBoardState(env, chatData, userId);
-      if (!saved) {
-        return jsonResponse({ error: t.permDenied }, 403);
+      const saved = await saveBoardStateDetailed(env, chatData, userId);
+      if (!saved.ok) {
+        return saveFailureResponse(saved, t);
       }
       await syncPinnedMessage(chatData, env);
       return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
@@ -2577,40 +3180,79 @@ var worker_default = {
       }
       if (update.inline_query) {
         const q = update.inline_query;
-        const chatId = String(q.from.id);
-        if (!isValidTelegramId(chatId)) return new Response("OK");
-        const rawStored = await loadBoardState(env, chatId);
+        const ownerId = String(q.from.id);
+        if (!isValidTelegramId(ownerId)) return new Response("OK");
+        const personalRaw = await loadBoardState(env, ownerId);
+        let personal = normalizeChatData(personalRaw, ownerId);
         const hadFullToken = Boolean(
-          rawStored && rawStored.invite_token && String(rawStored.invite_token).length >= 32 && rawStored.auth_epoch && String(rawStored.auth_epoch).length >= 32
+          personalRaw && personalRaw.invite_token && String(personalRaw.invite_token).length >= 32 && personalRaw.auth_epoch && String(personalRaw.auth_epoch).length >= 32
         );
-        let chatData = normalizeChatData(rawStored, chatId);
         if (!hadFullToken) {
-          await saveBoardState(env, chatData, chatId, { requireEditAccess: false });
+          const tokenSave = await saveBoardStateDetailed(env, personal, ownerId, { requireEditAccess: false });
+          if (!tokenSave.ok && tokenSave.error === "conflict") {
+            // Use the token that actually got stored, so the Mini App
+            // link in the inline result is not dead on arrival.
+            const freshPersonal = normalizeChatData(await loadBoardState(env, ownerId), ownerId);
+            personal.invite_token = freshPersonal.invite_token;
+            personal.auth_epoch = freshPersonal.auth_epoch;
+            personal.doc_rev = freshPersonal.doc_rev;
+          }
         }
-        const view = await renderTelegramMessage(chatData, env);
-        const title = chatData.lang === "fa" ? "\u{1F6D2} \u0627\u0631\u0633\u0627\u0644 \u0644\u06CC\u0633\u062A \u062E\u0631\u06CC\u062F (\u0632\u0646\u062F\u0647) \u2014 Merkoo" : "\u{1F6D2} Send Merkoo Shopping List (Live)";
-        const desc = chatData.lang === "fa" ? "\u0628\u0631\u0627\u06CC \u0627\u0631\u0633\u0627\u0644 \u0648 \u067E\u06CC\u0646 \u06A9\u0631\u062F\u0646 \u0644\u06CC\u0633\u062A \u062F\u0631 \u0627\u06CC\u0646 \u0686\u062A \u06A9\u0644\u06CC\u06A9 \u06A9\u0646\u06CC\u062F" : "Tap to send your interactive board and pin it here";
-        await tgApi("answerInlineQuery", {
-          inline_query_id: q.id,
-          results: [{
+        const queryText = String(q.query || "").trim();
+        let boards = boardRegistryList(personal, ownerId);
+        if (queryText.startsWith("b:")) {
+          const wanted = queryText.slice(2).trim();
+          boards = boards.filter((b) => b.id === wanted);
+        }
+        const results = [];
+        for (const b of boards.slice(0, 20)) {
+          const raw = b.id === ownerId ? personalRaw : await loadBoardState(env, b.id);
+          if (!raw && b.id !== ownerId) continue;
+          const data = b.id === ownerId ? personal : normalizeChatData(raw, b.id);
+          if (data.deleted) continue;
+          const view = await renderTelegramMessage(data, env);
+          const boardName = data.board_title || b.title || (data.lang === "fa" ? "\u0644\u06CC\u0633\u062A \u0645\u0646" : "My list");
+          const pending = (data.items || []).filter((i) => !i.done).length + (data.tasks || []).filter((i) => !i.done).length;
+          results.push({
             type: "article",
-            id: `merkoo_${chatId}_${Date.now()}`,
-            title,
-            description: desc,
+            id: `merkoo_${b.id}_${Date.now()}`,
+            title: `\u{1F4CC} ${boardName} \u2014 Merkoo`,
+            description: data.lang === "fa"
+              ? `${pending} \u0645\u0648\u0631\u062F \u0627\u0646\u062C\u0627\u0645\u200C\u0646\u0634\u062F\u0647 \u2014 \u0627\u06CC\u0646 \u0644\u06CC\u0633\u062A \u062F\u0631 \u0627\u06CC\u0646 \u0686\u062A \u067E\u06CC\u0646 \u0645\u06CC\u200C\u0634\u0648\u062F`
+              : `${pending} pending \u2014 this list will be pinned in this chat`,
             input_message_content: { message_text: view.text, parse_mode: "HTML" },
             reply_markup: view.reply_markup
-          }],
-          cache_time: 1
+          });
+        }
+        await tgApi("answerInlineQuery", {
+          inline_query_id: q.id,
+          results,
+          cache_time: 1,
+          is_personal: true
         }, env);
         return new Response("OK");
       }
       if (update.chosen_inline_result) {
         const cir = update.chosen_inline_result;
         if (cir.inline_message_id && cir.from && isValidTelegramId(cir.from.id)) {
-          const chatId = String(cir.from.id);
-          let chatData = normalizeChatData(await loadBoardState(env, chatId), chatId);
+          const ownerId = String(cir.from.id);
+          const parts = String(cir.result_id || "").split("_");
+          let boardId = parts.length >= 3 && parts[0] === "merkoo" && isValidBoardId(parts[1]) ? parts[1] : ownerId;
+          const raw = await loadBoardState(env, boardId);
+          let chatData = normalizeChatData(raw, boardId);
+          if (boardOwnerId(chatData) !== ownerId) {
+            boardId = ownerId;
+            chatData = normalizeChatData(await loadBoardState(env, ownerId), ownerId);
+          }
           registerInlineMessageId(chatData, cir.inline_message_id);
-          await saveBoardState(env, chatData, chatId, { requireEditAccess: false });
+          const cirSave = await saveBoardStateDetailed(env, chatData, ownerId, { requireEditAccess: false });
+          if (!cirSave.ok && cirSave.error === "conflict") {
+            const fresh = normalizeChatData(await loadBoardState(env, boardId), boardId);
+            if (boardOwnerId(fresh) === ownerId) {
+              registerInlineMessageId(fresh, cir.inline_message_id);
+              await saveBoardState(env, fresh, ownerId, { requireEditAccess: false });
+            }
+          }
         }
         return new Response("OK");
       }
@@ -2623,11 +3265,43 @@ var worker_default = {
           const newLang = cb.data === "botlang_fa" ? "fa" : "en";
           let chatData2 = normalizeChatData(await loadBoardState(env, clickerId), clickerId);
           chatData2.lang = newLang;
-          await saveBoardState(env, chatData2, clickerId);
+          const langSave = await saveBoardStateDetailed(env, chatData2, clickerId);
+          if (!langSave.ok) {
+            await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: saveFailedText(newLang), show_alert: true }, env);
+            return new Response("OK");
+          }
           await syncPinnedMessage(chatData2, env);
           await tgApi("answerCallbackQuery", {
             callback_query_id: cb.id,
             text: newLang === "fa" ? "\u2705 \u0632\u0628\u0627\u0646 \u0628\u0647 \u0641\u0627\u0631\u0633\u06CC \u062A\u063A\u06CC\u06CC\u0631 \u06A9\u0631\u062F" : "\u2705 Language switched to English"
+          }, env);
+          return new Response("OK");
+        }
+        if (cb.data === "boards_all") {
+          await tgApi("answerCallbackQuery", { callback_query_id: cb.id }, env);
+          const summary = await allBoardsSummary(env, clickerId);
+          const personal = await loadPersonalBoard(env, clickerId);
+          const fa = personal.lang === "fa";
+          const linesOut = [fa ? "\u{1F4CB} *\u0647\u0645\u0647 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627*" : "\u{1F4CB} *All my lists*"];
+          const keyboard = [];
+          for (const b of summary) {
+            const name = b.title || (fa ? "\u0644\u06CC\u0633\u062A \u0645\u0646" : "My list");
+            linesOut.push("");
+            linesOut.push(`*${name}* \u2014 \u{1F6D2} ${b.pending_items.length} \u00B7 \u2705 ${b.pending_tasks.length}`);
+            for (const title of b.pending_items.slice(0, 10)) linesOut.push(`\u{1F534} ${title}`);
+            for (const title of b.pending_tasks.slice(0, 10)) linesOut.push(`\u{1F4DD} ${title}`);
+            const rawB = await loadBoardState(env, b.id);
+            const invite = rawB && rawB.invite_token ? String(rawB.invite_token) : "";
+            keyboard.push([
+              { text: `\u{1F4C2} ${name}`, url: `https://t.me/${botUsername}/${env.APP_SHORT_NAME || "app"}?startapp=${b.id}_${invite}` },
+              { text: fa ? "\u{1F4CC} \u067E\u06CC\u0646 \u062F\u0631 \u0686\u062A" : "\u{1F4CC} Pin in a chat", switch_inline_query: `b:${b.id}` }
+            ]);
+          }
+          await tgApi("sendMessage", {
+            chat_id: clickerId,
+            text: truncateTelegramText(linesOut.join("\n")),
+            parse_mode: "Markdown",
+            reply_markup: { inline_keyboard: keyboard }
           }, env);
           return new Response("OK");
         }
@@ -2640,7 +3314,7 @@ var worker_default = {
         if (actionType === "tab") {
           const targetTab = parts[1];
           const chatId2 = parts[2];
-          if (!isValidTelegramId(chatId2)) return new Response("OK");
+          if (!isValidBoardId(chatId2)) return new Response("OK");
           const rawStored2 = await loadBoardState(env, chatId2);
           if (!rawStored2) return new Response("OK");
           let chatData2 = normalizeChatData(rawStored2, chatId2);
@@ -2649,28 +3323,36 @@ var worker_default = {
             await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: t2.permDenied, show_alert: true }, env);
             return new Response("OK");
           }
-          if (cb.inline_message_id && clickerId === chatId2) {
+          if (cb.inline_message_id && clickerId === boardOwnerId(chatData2)) {
             registerInlineMessageId(chatData2, cb.inline_message_id);
           }
           chatData2.chat_tab = targetTab === "tasks" ? "tasks" : "shop";
           chatData2.selected_item = null;
-          await saveBoardState(env, chatData2, clickerId);
+          const tabSave = await saveBoardStateDetailed(env, chatData2, clickerId);
+          if (!tabSave.ok) {
+            await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: saveFailedText(chatData2.lang), show_alert: true }, env);
+            return new Response("OK");
+          }
           await syncPinnedMessage(chatData2, env);
           await tgApi("answerCallbackQuery", { callback_query_id: cb.id }, env);
           return new Response("OK");
         }
         if (actionType === "unsel") {
           const chatId2 = parts[1];
-          if (!isValidTelegramId(chatId2)) return new Response("OK");
+          if (!isValidBoardId(chatId2)) return new Response("OK");
           const rawStored2 = await loadBoardState(env, chatId2);
           if (!rawStored2) return new Response("OK");
           let chatData2 = normalizeChatData(rawStored2, chatId2);
           if (isUserBlocked(chatData2, clickerId) || !hasEditAccess(chatData2, clickerId)) return new Response("OK");
-          if (cb.inline_message_id && clickerId === chatId2) {
+          if (cb.inline_message_id && clickerId === boardOwnerId(chatData2)) {
             registerInlineMessageId(chatData2, cb.inline_message_id);
           }
           chatData2.selected_item = null;
-          await saveBoardState(env, chatData2, clickerId);
+          const unselSave = await saveBoardStateDetailed(env, chatData2, clickerId);
+          if (!unselSave.ok) {
+            await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: saveFailedText(chatData2.lang), show_alert: true }, env);
+            return new Response("OK");
+          }
           await syncPinnedMessage(chatData2, env);
           await tgApi("answerCallbackQuery", { callback_query_id: cb.id }, env);
           return new Response("OK");
@@ -2678,7 +3360,7 @@ var worker_default = {
         const listPrefix = parts[1];
         const chatId = parts[2];
         const itemToken = parts[3];
-        if (!isValidTelegramId(chatId) || !itemToken) return new Response("OK");
+        if (!isValidBoardId(chatId) || !itemToken) return new Response("OK");
         const targetKey = listPrefix === "t" ? "tasks" : "items";
         const rawStored = await loadBoardState(env, chatId);
         if (!rawStored) return new Response("OK");
@@ -2688,7 +3370,7 @@ var worker_default = {
           await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: t.permDenied, show_alert: true }, env);
           return new Response("OK");
         }
-        if (cb.inline_message_id && clickerId === chatId) {
+        if (cb.inline_message_id && clickerId === boardOwnerId(chatData)) {
           registerInlineMessageId(chatData, cb.inline_message_id);
         }
         const targetList = chatData[targetKey];
@@ -2701,11 +3383,16 @@ var worker_default = {
         if (actionType === "sel") {
           const itemKey = `${listPrefix}_${entry.id}`;
           chatData.selected_item = chatData.selected_item === itemKey ? null : itemKey;
-          await saveBoardState(env, chatData, clickerId);
+          const selSave = await saveBoardStateDetailed(env, chatData, clickerId);
+          if (!selSave.ok) {
+            await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: saveFailedText(chatData.lang), show_alert: true }, env);
+            return new Response("OK");
+          }
           await syncPinnedMessage(chatData, env);
           await tgApi("answerCallbackQuery", { callback_query_id: cb.id }, env);
           return new Response("OK");
         }
+        let callbackAnswerText = null;
         if (actionType === "tog") {
           const togToday = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
           if (!entry.done) {
@@ -2768,7 +3455,7 @@ var worker_default = {
           }
           sweepOldDoneItems(chatData, togToday);
           chatData.selected_item = null;
-          await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: entry.title }, env);
+          callbackAnswerText = entry.title;
         } else if (actionType === "del") {
           const removed = targetList.splice(idx, 1)[0];
           recordHistory(chatData, {
@@ -2784,10 +3471,15 @@ var worker_default = {
             userId: clickerId
           });
           chatData.selected_item = null;
-          await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: `\u{1F5D1} ${removed.title}` }, env);
+          callbackAnswerText = `\u{1F5D1} ${removed.title}`;
         }
-        await saveBoardState(env, chatData, clickerId);
+        const cbSave = await saveBoardStateDetailed(env, chatData, clickerId);
+        if (!cbSave.ok) {
+          await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: saveFailedText(chatData.lang), show_alert: true }, env);
+          return new Response("OK");
+        }
         await syncPinnedMessage(chatData, env);
+        await tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: callbackAnswerText || undefined }, env);
         return new Response("OK");
       }
       if (update.message) {
@@ -2799,7 +3491,30 @@ var worker_default = {
         const text = (msg.text || "").trim();
         if (!text) return new Response("OK");
         const appShortName = env.APP_SHORT_NAME || "app";
-        const rawStored = await loadBoardState(env, chatId);
+        const isGroupChat = ["group", "supergroup"].includes(String(msg.chat.type || ""));
+        let rawStored = await loadBoardState(env, chatId);
+        if (!rawStored && isGroupChat && /^\/(start|list)(@\w+)?(\s|$)/.test(text)) {
+          // Bot added to a group: that group gets its own board.
+          const groupBoard = normalizeChatData(null, chatId);
+          groupBoard.owner_id = senderId;
+          groupBoard.board_title = sanitizeText(msg.chat.title || "", 60);
+          groupBoard.categories_isolated = true;
+          const personalForGroup = await loadPersonalBoard(env, senderId);
+          groupBoard.lang = personalForGroup.lang;
+          groupBoard.currency = personalForGroup.currency;
+          const groupSave = await saveBoardStateDetailed(env, groupBoard, senderId, { requireEditAccess: false });
+          if (!groupSave.ok) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(groupBoard.lang) }, env);
+            return new Response("OK");
+          }
+          personalForGroup.boards = [...sanitizeBoardRegistry(personalForGroup.boards, senderId), { id: chatId, title: groupBoard.board_title }];
+          const groupRegistrySave = await saveBoardStateDetailed(env, personalForGroup, senderId, { requireEditAccess: false });
+          if (!groupRegistrySave.ok) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(groupBoard.lang) }, env);
+            return new Response("OK");
+          }
+          rawStored = groupBoard;
+        }
         if (!rawStored && senderId !== chatId) {
           return new Response("OK");
         }
@@ -2807,20 +3522,106 @@ var worker_default = {
           rawStored && rawStored.invite_token && String(rawStored.invite_token).length >= 32 && rawStored.auth_epoch && String(rawStored.auth_epoch).length >= 32
         );
         let chatData = normalizeChatData(rawStored, chatId);
-        if (!hadFullToken && senderId === chatId) {
-          await saveBoardState(env, chatData, senderId, { requireEditAccess: false });
+        let tokenSaveFailed = false;
+        if (!hadFullToken && senderId === boardOwnerId(chatData)) {
+          const tokenSave = await saveBoardStateDetailed(env, chatData, senderId, { requireEditAccess: false });
+          tokenSaveFailed = !tokenSave.ok;
         }
         if (isUserBlocked(chatData, senderId) || !hasEditAccess(chatData, senderId)) {
           return new Response("OK");
         }
         const t = I18N[chatData.lang] || I18N.fa;
+
+        if (/^\/(boards|all)(@\w+)?(\s|$)/.test(text) && senderId === chatId) {
+          const summary = await allBoardsSummary(env, senderId);
+          const fa = chatData.lang === "fa";
+          const linesOut = [fa ? "\u{1F4CB} *\u0647\u0645\u0647 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627*" : "\u{1F4CB} *All my lists*"];
+          const keyboard = [];
+          for (const b of summary) {
+            const name = b.title || (fa ? "\u0644\u06CC\u0633\u062A \u0645\u0646" : "My list");
+            linesOut.push("");
+            linesOut.push(`*${name}* \u2014 \u{1F6D2} ${b.pending_items.length} \u00B7 \u2705 ${b.pending_tasks.length}`);
+            for (const title of b.pending_items.slice(0, 10)) linesOut.push(`\u{1F534} ${title}`);
+            for (const title of b.pending_tasks.slice(0, 10)) linesOut.push(`\u{1F4DD} ${title}`);
+            const rawB = await loadBoardState(env, b.id);
+            const invite = rawB && rawB.invite_token ? String(rawB.invite_token) : "";
+            keyboard.push([
+              { text: `\u{1F4C2} ${name}`, url: `https://t.me/${botUsername}/${appShortName}?startapp=${b.id}_${invite}` },
+              { text: fa ? "\u{1F4CC} \u067E\u06CC\u0646 \u062F\u0631 \u0686\u062A" : "\u{1F4CC} Pin in a chat", switch_inline_query: `b:${b.id}` }
+            ]);
+          }
+          await tgApi("sendMessage", {
+            chat_id: chatId,
+            text: truncateTelegramText(linesOut.join("\n")),
+            parse_mode: "Markdown",
+            reply_markup: { inline_keyboard: keyboard }
+          }, env);
+          return new Response("OK");
+        }
+        if (/^\/newboard(@\w+)?(\s|$)/.test(text) && senderId === chatId) {
+          const title = sanitizeText(text.replace(/^\/newboard(@\w+)?\s*/, ""), 60);
+          const fa = chatData.lang === "fa";
+          if (!title) {
+            await tgApi("sendMessage", { chat_id: chatId, text: fa ? "\u0627\u0633\u0645 \u0644\u06CC\u0633\u062A \u0631\u0648 \u0628\u0646\u0648\u06CC\u0633: /newboard \u062E\u0631\u06CC\u062F" : "Write a name: /newboard Shopping" }, env);
+            return new Response("OK");
+          }
+          if (sanitizeBoardRegistry(chatData.boards, senderId).length >= 20) {
+            await tgApi("sendMessage", { chat_id: chatId, text: fa ? "\u0628\u0647 \u0633\u0642\u0641 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627 \u0631\u0633\u06CC\u062F\u06CC." : "Board limit reached." }, env);
+            return new Response("OK");
+          }
+          const newBoardId = `${senderId}-${genRandom128BitHex().slice(0, 8)}`;
+          const newBoard = normalizeChatData(null, newBoardId);
+          newBoard.owner_id = senderId;
+          newBoard.board_title = title;
+          newBoard.categories_isolated = true;
+          newBoard.lang = chatData.lang;
+          newBoard.currency = chatData.currency;
+          const newBoardSave = await saveBoardStateDetailed(env, newBoard, senderId, { requireEditAccess: false });
+          if (!newBoardSave.ok) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(chatData.lang) }, env);
+            return new Response("OK");
+          }
+          chatData.boards = [...sanitizeBoardRegistry(chatData.boards, senderId), { id: newBoardId, title }];
+          const newBoardRegistrySave = await saveBoardStateDetailed(env, chatData, senderId, { requireEditAccess: false });
+          if (!newBoardRegistrySave.ok) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(chatData.lang) }, env);
+            return new Response("OK");
+          }
+          await tgApi("sendMessage", {
+            chat_id: chatId,
+            text: fa ? `\u2705 \u0644\u06CC\u0633\u062A \u00AB${title}\u00BB \u0633\u0627\u062E\u062A\u0647 \u0634\u062F. \u0628\u0627 \u062F\u06A9\u0645\u0647 \u067E\u06CC\u0646 \u062A\u0648 \u0686\u062A \u0645\u0648\u0631\u062F\u0646\u0638\u0631 \u067E\u06CC\u0646\u0634 \u06A9\u0646.` : `\u2705 List "${title}" created. Pin it in the chat you want.`,
+            reply_markup: { inline_keyboard: [[
+              { text: `\u{1F4C2} ${title}`, url: `https://t.me/${botUsername}/${appShortName}?startapp=${newBoardId}_${newBoard.invite_token}` },
+              { text: fa ? "\u{1F4CC} \u067E\u06CC\u0646 \u062F\u0631 \u0686\u062A" : "\u{1F4CC} Pin in a chat", switch_inline_query: `b:${newBoardId}` }
+            ]] }
+          }, env);
+          return new Response("OK");
+        }
         if (text.startsWith("/lang")) {
           if (senderId !== chatId) return new Response("OK");
           chatData.lang = chatData.lang === "fa" ? "en" : "fa";
-          await saveBoardState(env, chatData, senderId);
+          const msgLangSave = await saveBoardStateDetailed(env, chatData, senderId);
+          if (!msgLangSave.ok) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(chatData.lang) }, env);
+            return new Response("OK");
+          }
           await syncPinnedMessage(chatData, env);
         }
         if (text.startsWith("/start") || text.startsWith("/lang")) {
+          if (tokenSaveFailed && text.startsWith("/start")) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(chatData.lang) }, env);
+            return new Response("OK");
+          }
+          if (isGroupChat && text.startsWith("/start")) {
+            const view = await renderTelegramMessage(chatData, env);
+            await tgApi("sendMessage", {
+              chat_id: chatId,
+              text: view.text,
+              parse_mode: "HTML",
+              reply_markup: view.reply_markup
+            }, env);
+            return new Response("OK");
+          }
           if (senderId !== chatId) return new Response("OK");
           const welcomeText = `\u{1F44B} *\u0628\u0647 Merkoo \u062E\u0648\u0634 \u0622\u0645\u062F\u06CC\u062F!* | *Welcome to Merkoo!*
 
@@ -2841,6 +3642,7 @@ var worker_default = {
               inline_keyboard: [
                 [{ text: "Open Merkoo", url: `https://t.me/${botUsername}/${appShortName}?startapp=${chatId}_${chatData.invite_token}` }],
                 [{ text: "\u{1F4CC} \u0627\u0631\u0633\u0627\u0644 \u0644\u06CC\u0633\u062A \u0628\u0647 \u0686\u062A / Share Board to a Chat", switch_inline_query: "list" }],
+                [{ text: "\u{1F4CB} \u0647\u0645\u0647 \u0644\u06CC\u0633\u062A\u200C\u0647\u0627 / All my lists", callback_data: "boards_all" }],
                 [
                   { text: "\u{1F1EE}\u{1F1F7} \u0641\u0627\u0631\u0633\u06CC", callback_data: "botlang_fa" },
                   { text: "\u{1F1EC}\u{1F1E7} English", callback_data: "botlang_en" }
@@ -2852,9 +3654,12 @@ var worker_default = {
         }
         const lines = text.split("\n").map((s) => sanitizeText(s, 160)).filter(Boolean).slice(0, 30);
         let needsCategoryWarning = false;
+        let addedCount = 0;
+        let skippedCount = 0;
         lines.forEach((line) => {
           if (line.startsWith("!") || /^task:/i.test(line)) {
             const cleanTask = sanitizeText(line.replace(/^(!|task:\s*)/i, ""), 160);
+            if (!cleanTask || chatData.tasks.length >= 500) { skippedCount++; return; }
             if (cleanTask && chatData.tasks.length < 500) {
               chatData.tasks.push({ id: genShortId(), title: cleanTask, qty: "", done: false, due_date: null, bought_date: null });
               recordHistory(chatData, {
@@ -2864,12 +3669,16 @@ var worker_default = {
                 user: senderName,
                 userId: senderId
               });
+              addedCount++;
             }
+          } else if (chatData.items.length >= 500) {
+            skippedCount++;
           } else if (chatData.items.length < 500) {
             const match = chatData.use_catalog ? findCatalogMatch(chatData.catalog, line) : null;
             const cat = match && match.category && chatData.categories.includes(match.category) ? match.category : chatData.categories[0] || "";
             if (!cat) {
               needsCategoryWarning = true;
+              skippedCount++;
               return;
             }
             const itemPrice = match ? sanitizeNumber(match.price, 0, MAX_PRICE_VAL, 0) : 0;
@@ -2897,21 +3706,36 @@ var worker_default = {
               user: senderName,
               userId: senderId
             });
+            addedCount++;
           }
         });
-        if (needsCategoryWarning) {
-          await tgApi("sendMessage", {
-            chat_id: chatId,
-            text: t.catRequiredErr
-          }, env);
-          return new Response("OK");
+        const fa = chatData.lang === "fa";
+        if (addedCount > 0) {
+          const quickSave = await saveBoardStateDetailed(env, chatData, senderId);
+          if (!quickSave.ok) {
+            await tgApi("sendMessage", { chat_id: chatId, text: saveFailedText(chatData.lang) }, env);
+            return new Response("OK");
+          }
+          await syncPinnedMessage(chatData, env);
         }
-        await saveBoardState(env, chatData, senderId);
-        await syncPinnedMessage(chatData, env);
-        await tgApi("sendMessage", {
-          chat_id: chatId,
-          text: chatData.lang === "fa" ? "\u2705 \u0628\u0647 \u0644\u06CC\u0633\u062A \u0627\u0636\u0627\u0641\u0647 \u0634\u062F!" : "\u2705 Added to your board!"
-        }, env);
+        // Never claim success for lines that were not added, and never
+        // discard the valid lines because a later line failed.
+        let replyText;
+        if (addedCount > 0 && skippedCount === 0) {
+          replyText = fa ? "\u2705 \u0628\u0647 \u0644\u06CC\u0633\u062A \u0627\u0636\u0627\u0641\u0647 \u0634\u062F!" : "\u2705 Added to your board!";
+        } else if (addedCount > 0) {
+          replyText = (fa
+            ? `\u2705 ${addedCount} \u0645\u0648\u0631\u062F \u0627\u0636\u0627\u0641\u0647 \u0634\u062F\u061B ${skippedCount} \u0645\u0648\u0631\u062F \u0627\u0636\u0627\u0641\u0647 \u0646\u0634\u062F.`
+            : `\u2705 Added ${addedCount}; ${skippedCount} could not be added.`) +
+            (needsCategoryWarning ? "\n" + t.catRequiredErr : "");
+        } else if (needsCategoryWarning) {
+          replyText = t.catRequiredErr;
+        } else {
+          replyText = fa
+            ? "\u26A0\uFE0F \u0686\u06CC\u0632\u06CC \u0627\u0636\u0627\u0641\u0647 \u0646\u0634\u062F (\u0645\u062A\u0646 \u062E\u0627\u0644\u06CC \u06CC\u0627 \u0644\u06CC\u0633\u062A \u067E\u0631 \u0627\u0633\u062A)."
+            : "\u26A0\uFE0F Nothing was added (empty text or the list is full).";
+        }
+        await tgApi("sendMessage", { chat_id: chatId, text: replyText }, env);
         return new Response("OK");
       }
       return new Response("OK");
