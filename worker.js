@@ -4,7 +4,7 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 // worker.js
 import { DurableObject } from "cloudflare:workers";
 import { getMiniAppHtml } from "./miniapp.js";
-var APP_VERSION = "v3.40.2";
+var APP_VERSION = "v3.41.0";
 var TRUSTED_WEBHOOK_ORIGIN = "https://merkoo.kiaashkan.workers.dev";
 // Forks must set the WEBHOOK_ORIGIN var to their own Worker origin so the
 // webhook (and the /api/list Origin check) point at their deployment, not
@@ -474,7 +474,7 @@ async function saveBoardStateDetailed(env, chatData, actorId, options = {}) {
     if (out.data && typeof out.data === "object") {
       chatData.doc_rev = out.data.doc_rev;
       for (const f of ["use_catalog", "show_unit_badge", "cat_sort", "item_sort_mode",
-        "board_title", "partner_can_edit", "auto_archive_old", "currency", "lang",
+        "board_title", "partner_can_edit", "auto_archive_old", "auto_archive_days", "currency", "lang",
         "show_chat_buttons", "categories_isolated", "deleted"]) {
         if (f in out.data) chatData[f] = out.data[f];
       }
@@ -989,7 +989,7 @@ async function handleAgentApiRequest(request, url, env) {
     let archived = false;
     let resultItem = item;
     if (action === "complete") {
-      if (chatData.auto_archive_old === true) {
+      if (chatData.auto_archive_days > 0) {
         item.done = true;
         item.bought_date = todayIso;
         item.bought_by = auth.userId;
@@ -1510,6 +1510,7 @@ function normalizeChatData(chatData, chatId) {
     use_catalog: false,
     show_unit_badge: false,
     auto_archive_old: false,
+    auto_archive_days: 0,
     cat_sort: "count",
     item_sort_mode: "status",
     cat_updated_at: {},
@@ -1534,6 +1535,7 @@ function normalizeChatData(chatData, chatId) {
     chatData.use_catalog = false;
     chatData.show_unit_badge = false;
     chatData.auto_archive_old = false;
+    chatData.auto_archive_days = 0;
     chatData.cat_sort = "count";
     chatData.partner_can_edit = false;
   }
@@ -1564,6 +1566,10 @@ function normalizeChatData(chatData, chatId) {
   if (typeof chatData.use_catalog !== "boolean") chatData.use_catalog = false;
   if (typeof chatData.show_unit_badge !== "boolean") chatData.show_unit_badge = false;
   if (typeof chatData.auto_archive_old !== "boolean") chatData.auto_archive_old = false;
+  if (!Number.isInteger(chatData.auto_archive_days) || chatData.auto_archive_days < 0 || chatData.auto_archive_days > 365) {
+    chatData.auto_archive_days = chatData.auto_archive_old === true ? 30 : 0;
+  }
+  chatData.auto_archive_old = chatData.auto_archive_days > 0;
   if (typeof chatData.partner_can_edit !== "boolean") chatData.partner_can_edit = false;
   if (!ALLOWED_SORTS.includes(chatData.cat_sort)) chatData.cat_sort = "count";
   if (!ALLOWED_ITEM_SORT_MODES.includes(chatData.item_sort_mode)) chatData.item_sort_mode = "status";
@@ -1736,11 +1742,10 @@ function removeArchivedEntry(chatData, userId, kind, archiveId) {
   return arc[k].splice(idx, 1)[0];
 }
 __name(removeArchivedEntry, "removeArchivedEntry");
-const AUTO_ARCHIVE_OLD_DAYS = 30;
 function sweepOldDoneItems(chatData, todayIso) {
-  if (!chatData || chatData.auto_archive_old !== true) return false;
+  if (!chatData || !(chatData.auto_archive_days > 0)) return false;
   const today = sanitizeIsoDate(todayIso || "");
-  const cutoff = new Date(Date.parse(today + "T00:00:00Z") - AUTO_ARCHIVE_OLD_DAYS * 86400000).toISOString().slice(0, 10);
+  const cutoff = new Date(Date.parse(today + "T00:00:00Z") - chatData.auto_archive_days * 86400000).toISOString().slice(0, 10);
   let changed = false;
   for (const [listKey, kind] of [["items", "purchases"], ["tasks", "tasks"]]) {
     const list = chatData[listKey];
@@ -2317,7 +2322,8 @@ function buildClientPayload(chatData, viewerId, sessionToken = null, extra = nul
     currency: chatData.currency,
     use_catalog: chatData.use_catalog,
     show_unit_badge: chatData.show_unit_badge,
-    auto_archive_old: chatData.auto_archive_old === true,
+    auto_archive_old: chatData.auto_archive_days > 0,
+    auto_archive_days: chatData.auto_archive_days || 0,
     partner_can_edit: chatData.partner_can_edit,
     cat_sort: chatData.cat_sort,
     item_sort_mode: chatData.item_sort_mode,
@@ -2728,8 +2734,14 @@ var worker_default = {
         await syncPinnedMessage(chatData, env);
         return jsonResponse(buildClientPayload(chatData, userId, issuedSessionToken));
       }
-      if (body.action === "set_auto_archive_old") {
-        chatData.auto_archive_old = Boolean(body.auto_archive_old);
+      if (body.action === "set_auto_archive_days" || body.action === "set_auto_archive_old") {
+        const days = body.action === "set_auto_archive_days" ? Number(body.auto_archive_days) : (body.auto_archive_old ? 30 : 0);
+        if (!Number.isInteger(days) || days < 0 || days > 365) {
+          return jsonResponse({ error: "invalid_auto_archive_days" }, 400);
+        }
+        chatData.auto_archive_days = days;
+        chatData.auto_archive_old = days > 0;
+        sweepOldDoneItems(chatData, new Date().toISOString().slice(0, 10));
         const ok = await saveBoardStateDetailed(env, chatData, userId);
         if (!ok.ok) return saveFailureResponse(ok, t);
         await syncPinnedMessage(chatData, env);
@@ -2980,7 +2992,7 @@ var worker_default = {
       } else if (body.action === "toggle" && idx >= 0) {
         const item = chatData[targetKey][idx];
         if (!item.done) {
-          if (chatData.auto_archive_old === true) {
+          if (chatData.auto_archive_days > 0) {
             item.done = true;
             item.bought_date = todayIso;
             item.bought_by = userId;
@@ -3396,7 +3408,7 @@ var worker_default = {
         if (actionType === "tog") {
           const togToday = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
           if (!entry.done) {
-            if (chatData.auto_archive_old === true) {
+            if (chatData.auto_archive_days > 0) {
               entry.done = true;
               entry.bought_date = togToday;
               entry.bought_by = clickerId;

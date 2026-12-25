@@ -606,6 +606,14 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       padding: 16px; display: flex; flex-direction: column; gap: 13px;
     }
     .settings-card-header { font-size: 0.96rem; font-weight: 850; }
+    .settings-section-label { display: flex; align-items: center; font-size: 0.95rem; font-weight: 850; color: var(--text); margin: 10px 0 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+    .settings-section-label::after { content: '›'; margin-inline-start: auto; font-size: 1.2rem; line-height: 1; color: var(--muted); transition: transform 0.2s; }
+    .settings-section-label.open::after { transform: rotate(-90deg); }
+    .settings-card.collapsed { display: none !important; }
+    .settings-section-label:first-of-type { margin-top: 2px; }
+    .days-input-row { display: flex; align-items: center; gap: 8px; }
+    .days-input { width: 84px; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--folder-bg); color: var(--text); font-size: 0.95rem; font-weight: 800; text-align: center; border: 1px solid var(--border); outline: none; }
+    .days-input:focus { border-color: var(--tint); }
     .setting-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
     .setting-label { font-size: 0.8rem; font-weight: 750; color: var(--muted); }
     .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -655,7 +663,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
     .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
     .slider {
       position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
-      background: var(--btn-bg); transition: background 0.22s var(--ease);
+      background: var(--btn-bg); border: 1.5px solid var(--muted);
+      transition: background 0.22s var(--ease), border-color 0.22s var(--ease);
     }
     .slider::before {
       content: ""; position: absolute; top: 3px; inset-inline-start: 3px;
@@ -663,7 +672,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
       background: #fff; box-shadow: 0 1px 4px rgba(16, 16, 24, 0.3);
       transition: transform 0.22s var(--ease);
     }
-    .switch input:checked + .slider { background: var(--tint); }
+    .switch input:checked + .slider { background: var(--btn-bg); }
+    .switch input:checked + .slider::before { background: #15803d; }
     [dir="ltr"] .switch input:checked + .slider::before { transform: translateX(20px); }
     [dir="rtl"] .switch input:checked + .slider::before { transform: translateX(-20px); }
     .partner-row {
@@ -1153,8 +1163,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         <button type="button" class="close-btn" data-act="close-settings">\u2715</button>
       </div>
 
+      <div class="settings-section-label open" id="secAppearance"></div>
       <div class="settings-card">
-        <div class="settings-card-header" id="hdrAppearance">\u{1F3A8} \u0638\u0627\u0647\u0631 \u0648 \u0632\u0628\u0627\u0646 \u0628\u0631\u0646\u0627\u0645\u0647</div>
         
         <div class="setting-block">
           <span class="setting-label" id="lblLangSetting">\u0632\u0628\u0627\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 (Language)</span>
@@ -1179,8 +1189,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         </div>
       </div>
 
-      <div class="settings-card" id="settingsListCard" style="display:none;">
-        <div class="settings-card-header" id="hdrListAndPrice">\u{1F3F7} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0642\u06CC\u0645\u062A\u060C \u0648\u0627\u062D\u062F\u0647\u0627 \u0648 \u0686\u06CC\u0646\u0634</div>
+      <div class="settings-section-label" id="secList"></div>
+      <div class="settings-card collapsed" id="settingsListCard" style="display:none;">
 
         <div class="setting-row">
           <div class="setting-row-info">
@@ -1214,38 +1224,36 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
           </div>
         </div>
 
-      </div>
-
-      <div class="settings-card" id="settingsQtyCard" style="display:none;">
-        <div class="settings-card-header" id="hdrQtySection">\u{1F522} \u0646\u0645\u0627\u06CC\u0634 \u062A\u0639\u062F\u0627\u062F \u0648 \u0648\u0627\u062D\u062F</div>
         <div class="setting-row">
           <div class="setting-row-info">
-            <span class="setting-row-title" id="lblShowUnitsTitle">\u0646\u0645\u0627\u06CC\u0634 \u062A\u06AF \u0645\u0642\u062F\u0627\u0631 \u0648 \u0648\u0627\u062D\u062F (\u0645\u062B\u0644 \u06F1 \u06A9\u06CC\u0644\u0648 / \u06F1 \u0639\u062F\u062F)</span>
+            <span class="setting-row-title" id="lblShowUnitsTitle"></span>
           </div>
           <label class="switch">
             <input type="checkbox" id="chkShowUnits">
             <span class="slider"></span>
           </label>
         </div>
-      </div>
 
-      <div class="settings-card" id="settingsAutoArchiveCard" style="display:none;">
-        <div class="settings-card-header" id="hdrAutoArchive">\u{1F5C4}\ufe0f \u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631</div>
         <div class="setting-row">
           <div class="setting-row-info">
-            <span class="setting-row-title" id="lblAutoArchiveTitle">\u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0642\u062f\u06cc\u0645\u06cc</span>
-            <span class="setting-row-desc" id="lblAutoArchiveDesc">\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0639\u062f \u0627\u0632 \u06f3\u06f0 \u0631\u0648\u0632 \u0628\u0647\u200c\u0635\u0648\u0631\u062a \u062e\u0648\u062f\u06a9\u0627\u0631 \u0628\u0647 \u0622\u0631\u0634\u06cc\u0648 \u0645\u06cc\u200c\u0631\u0648\u0646\u062f. (\u067e\u06cc\u0634\u200c\u0641\u0631\u0636: \u062e\u0627\u0645\u0648\u0634)</span>
+            <span class="setting-row-title" id="hdrAutoArchive"></span>
           </div>
           <label class="switch">
-            <input type="checkbox" id="chkAutoArchiveOld">
+            <input type="checkbox" id="chkAutoArchive">
             <span class="slider"></span>
           </label>
         </div>
+        <div class="setting-row" id="autoArchiveDaysRow">
+          <div class="setting-row-info"></div>
+          <div class="days-input-row">
+            <input class="days-input" id="autoArchiveDaysInput" type="number" inputmode="numeric" min="1" max="365" step="1">
+            <span class="setting-label" id="lblAutoArchiveDay"></span>
+          </div>
+        </div>
       </div>
 
-      <div class="settings-card" id="settingsAgentApiCard" style="display:none;">
-        <div class="settings-card-header" id="hdrAgentApi">🤖 اتصال ایجنت (API)</div>
-        <span class="setting-row-desc" id="lblAgentApiDesc"></span>
+      <div class="settings-section-label" id="secAgent"></div>
+      <div class="settings-card collapsed" id="settingsAgentApiCard" style="display:none;">
         <div class="agent-api-status" id="agentApiStatus"></div>
         <div class="agent-api-field">
           <span class="setting-label" id="lblAgentApiEndpoint">آدرس API</span>
@@ -1267,8 +1275,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         </div>
       </div>
 
-      <div class="settings-card" id="ownerSettingsCard" style="display:none;">
-        <div class="settings-card-header" id="hdrOwnerSection">\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646</div>
+      <div class="settings-section-label" id="secPeople"></div>
+      <div class="settings-card collapsed" id="ownerSettingsCard" style="display:none;">
 
 
         <div class="setting-row">
@@ -1292,8 +1300,8 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         </button>
       </div>
 
-      <div class="settings-card" id="wipeDataSection" style="display:none;">
-        <div class="settings-card-header" style="color:var(--danger);" id="lblDangerZone">\u26A0\uFE0F \u0645\u0646\u0637\u0642\u0647 \u062D\u0633\u0627\u0633 \u0648 \u0628\u0627\u0632\u0646\u0634\u0627\u0646\u06CC</div>
+      <div class="settings-section-label" id="secDanger"></div>
+      <div class="settings-card collapsed" id="wipeDataSection" style="display:none;">
         <button type="button" class="danger-btn" id="btnWipeData" data-act="wipe-data"></button>
       </div>
 
@@ -1454,17 +1462,17 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         editTitle: "\u270F\uFE0F \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0645\u0648\u0631\u062F",
         editFieldTitle: "\u0646\u0627\u0645 \u0645\u062D\u0635\u0648\u0644 / \u0639\u0646\u0648\u0627\u0646 \u06A9\u0627\u0631:", editFieldCount: "\u0645\u0642\u062F\u0627\u0631:", editFieldUnit: "\u0648\u0627\u062D\u062F:", editFieldPrice: "\u0642\u06CC\u0645\u062A \u0648\u0627\u062D\u062F:", editFieldNote: "\u062A\u0648\u0636\u06CC\u062D\u0627\u062A / \u06CC\u0627\u062F\u062F\u0627\u0634\u062A:", editFieldCat: "\u067E\u0648\u0634\u0647 (\u062F\u0633\u062A\u0647\u200C\u0628\u0646\u062F\u06CC):",
         resetItemMetaBtn: "\u{1F504} \u0631\u06CC\u0633\u062A \u0648\u0627\u062D\u062F \u0628\u0647 \xAB\u06F1 \u0639\u062F\u062F\xBB \u0648 \u062D\u0630\u0641 \u0642\u06CC\u0645\u062A \u0627\u06CC\u0646 \u0645\u062D\u0635\u0648\u0644",
-        save: "\u0630\u062E\u06CC\u0631\u0647 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A", settings: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0645\u06CC\u0646\u06CC\u200C\u0627\u067E",
+        save: "\u0630\u062E\u06CC\u0631\u0647 \u062A\u063A\u06CC\u06CC\u0631\u0627\u062A", settings: "تنظیمات",
         hdrAppearance: "\u{1F3A8} \u0638\u0627\u0647\u0631 \u0648 \u0632\u0628\u0627\u0646 \u0628\u0631\u0646\u0627\u0645\u0647",
-        langSetting: "\u0632\u0628\u0627\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 (Language)",
-        appearance: "\u062D\u0627\u0644\u062A \u0646\u0645\u0627\u06CC\u0634 (Theme)",
+        langSetting: "زبان",
+        appearance: "حالت نمایش",
         thmSys: "\u{1F4F1} \u0633\u06CC\u0633\u062A\u0645", thmLight: "\u2600\uFE0F \u0631\u0648\u0634\u0646", thmDark: "\u{1F319} \u062A\u06CC\u0631\u0647",
-        accent: "\u0631\u0646\u06AF \u0627\u0635\u0644\u06CC \u0628\u0631\u0646\u0627\u0645\u0647 (Accent Color)",
+        accent: "رنگ اصلی",
         hdrListAndPrice: "\u{1F3F7} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0642\u06CC\u0645\u062A\u060C \u0648\u0627\u062D\u062F\u0647\u0627 \u0648 \u0686\u06CC\u0646\u0634",
         hdrQtySection: "\u{1F522} \u0646\u0645\u0627\u06CC\u0634 \u062A\u0639\u062F\u0627\u062F \u0648 \u0648\u0627\u062D\u062F",
-        useCatTitle: "\u0628\u0627\u0646\u06A9 \u0642\u06CC\u0645\u062A \u0648 \u0645\u062D\u0627\u0633\u0628\u0647 \u0628\u0648\u062F\u062C\u0647",
-        showUnitsTitle: "\u0646\u0645\u0627\u06CC\u0634 \u062A\u06AF \u0645\u0642\u062F\u0627\u0631 \u0648 \u0648\u0627\u062D\u062F (\u0645\u062B\u0644 \u06F1 \u06A9\u06CC\u0644\u0648 / \u06F1 \u0639\u062F\u062F)", hdrAutoArchive: "\u{1F5C4}\ufe0f \u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631", autoArchiveTitle: "\u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0642\u062f\u06cc\u0645\u06cc", autoArchiveDesc: "\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0639\u062f \u0627\u0632 \u06f3\u06f0 \u0631\u0648\u0632 \u0628\u0647\u200c\u0635\u0648\u0631\u062a \u062e\u0648\u062f\u06a9\u0627\u0631 \u0628\u0647 \u0622\u0631\u0634\u06cc\u0648 \u0645\u06cc\u200c\u0631\u0648\u0646\u062f. (\u067e\u06cc\u0634\u200c\u0641\u0631\u0636: \u062e\u0627\u0645\u0648\u0634)",
-        currTitle: "\u0648\u0627\u062D\u062F \u067E\u0648\u0644 (Currency)",
+        useCatTitle: "بانک قیمت",
+        showUnitsTitle: "نمایش مقدار و واحد", hdrAutoArchive: "\u{1F5C4}\ufe0f \u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631", autoArchiveTitle: "\u0628\u0627\u06cc\u06af\u0627\u0646\u06cc \u062e\u0648\u062f\u06a9\u0627\u0631 \u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0642\u062f\u06cc\u0645\u06cc", autoArchiveDescOff: "خرید یا کار انجام‌شده همان لحظه به آرشیو می‌رود.", autoArchiveDescDays: "خرید یا کار انجام‌شده {n} روز در لیست می‌ماند، بعد خودکار به آرشیو می‌رود.", autoArchiveOff: "فوری", autoArchiveDay: "روز", secAppearance: "ظاهر", secList: "لیست و قیمت", secPeople: "همکاران و چت", secAgent: "اتصال ایجنت", secDanger: "منطقه حساس", autoArchiveDesc: "\u062e\u0631\u06cc\u062f\u0647\u0627 \u0648 \u06a9\u0627\u0631\u0647\u0627\u06cc \u0627\u0646\u062c\u0627\u0645\u200c\u0634\u062f\u0647 \u0628\u0639\u062f \u0627\u0632 \u06f3\u06f0 \u0631\u0648\u0632 \u0628\u0647\u200c\u0635\u0648\u0631\u062a \u062e\u0648\u062f\u06a9\u0627\u0631 \u0628\u0647 \u0622\u0631\u0634\u06cc\u0648 \u0645\u06cc\u200c\u0631\u0648\u0646\u062f. (\u067e\u06cc\u0634\u200c\u0641\u0631\u0636: \u062e\u0627\u0645\u0648\u0634)",
+        currTitle: "واحد پول",
                 hdrAgentApi: "🤖 اتصال ایجنت (API)",
         agentApiDesc: "ایجنت با این توکن می‌تواند خریدها و کارها را بخواند، مورد اضافه کند و انجام‌شده یا انجام‌نشده علامت بزند. حذف مورد و تغییر تنظیمات ممکن نیست.",
         agentApiInactive: "هنوز توکنی ساخته نشده است.",
@@ -1483,9 +1491,9 @@ export function getMiniAppHtml({ safeBotUser, safeNonce, walletQrData, walletAdd
         agentApiRotateConfirm: "توکن قبلی فوراً باطل می‌شود. توکن جدید ساخته شود؟",
         agentApiRevokeConfirm: "اتصال ایجنت قطع و توکن باطل شود؟",
 hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645 \u0648 \u0647\u0645\u06A9\u0627\u0631\u0627\u0646",
-        chatBtnsTitle: "\u062F\u06A9\u0645\u0647\u200C\u0647\u0627\u06CC \u0634\u06CC\u0634\u0647\u200C\u0627\u06CC \u062F\u0631 \u0686\u062A \u062A\u0644\u06AF\u0631\u0627\u0645",
-        permTitle: "\u0647\u0645\u06A9\u0627\u0631\u0627\u0646 \u0645\u062A\u0635\u0644 \u0628\u0647 \u0627\u06CC\u0646 \u0644\u06CC\u0633\u062A:",
-        rotateInviteBtn: "\u{1F504} \u0633\u0627\u062E\u062A \u0644\u06CC\u0646\u06A9 \u062F\u0639\u0648\u062A \u062C\u062F\u06CC\u062F (\u0627\u0628\u0637\u0627\u0644 \u0644\u06CC\u0646\u06A9\u200C\u0647\u0627\u06CC \u0642\u0628\u0644\u06CC)",
+        chatBtnsTitle: "دکمه‌های شیشه‌ای چت",
+        permTitle: "همکاران این لیست",
+        rotateInviteBtn: "لینک دعوت جدید",
         rotateInviteDone: "\u2705 \u0644\u06CC\u0646\u06A9 \u062F\u0639\u0648\u062A \u062C\u062F\u06CC\u062F \u0633\u0627\u062E\u062A\u0647 \u0634\u062F \u0648 \u067E\u06CC\u0627\u0645\u200C\u0647\u0627\u06CC \u067E\u06CC\u0646\u200C\u0634\u062F\u0647 \u0628\u0631\u0648\u0632 \u0634\u062F\u0646\u062F!",
         unblockBtn: "\u{1F513} \u0631\u0641\u0639 \u0645\u0633\u062F\u0648\u062F\u06CC\u062A",
         dangerZone: "\u26A0\uFE0F \u0645\u0646\u0637\u0642\u0647 \u062D\u0633\u0627\u0633 \u0648 \u0628\u0627\u0632\u0646\u0634\u0627\u0646\u06CC",
@@ -1533,17 +1541,17 @@ hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u
         editTitle: "\u270F\uFE0F Edit Entry",
         editFieldTitle: "Item / Task Name:", editFieldCount: "Qty:", editFieldUnit: "Unit:", editFieldPrice: "Unit Price:", editFieldNote: "Note / Description:", editFieldCat: "Folder (Category):",
         resetItemMetaBtn: "\u{1F504} Reset unit to '1 pcs' & clear price",
-        save: "Save Changes", settings: "Mini App Settings",
+        save: "Save Changes", settings: "Settings",
         hdrAppearance: "\u{1F3A8} Appearance & Language",
-        langSetting: "App Language",
-        appearance: "Theme Mode",
+        langSetting: "Language",
+        appearance: "Theme",
         thmSys: "\u{1F4F1} System", thmLight: "\u2600\uFE0F Light", thmDark: "\u{1F319} Dark",
-        accent: "Accent Color",
+        accent: "Accent color",
         hdrListAndPrice: "\u{1F3F7} Pricing, Units & Sorting",
         hdrQtySection: "\u{1F522} Count & Unit Display",
-        useCatTitle: "Price DB & Budget Tracking",
-        showUnitsTitle: "Show Quantity & Unit Badges (e.g. 1 kg / 1 pcs)", hdrAutoArchive: "\u{1F5C4}\ufe0f Auto-archive", autoArchiveTitle: "Auto-archive old purchases and tasks", autoArchiveDesc: "Bought items and completed tasks move to the archive automatically after 30 days. (Default: off)",
-        currTitle: "Currency Unit",
+        useCatTitle: "Price bank",
+        showUnitsTitle: "Show quantity & unit", hdrAutoArchive: "\u{1F5C4}\ufe0f Auto-archive", autoArchiveTitle: "Auto-archive old purchases and tasks", autoArchiveDescOff: "Bought items and completed tasks go to the archive right away.", autoArchiveDescDays: "Bought items and completed tasks stay in the list for {n} days, then move to the archive automatically.", autoArchiveOff: "Instant", autoArchiveDay: "days", secAppearance: "Appearance", secList: "List & pricing", secPeople: "People & chat", secAgent: "Agent connection", secDanger: "Danger zone", autoArchiveDesc: "Bought items and completed tasks move to the archive automatically after 30 days. (Default: off)",
+        currTitle: "Currency",
                 hdrAgentApi: "🤖 Agent connection (API)",
         agentApiDesc: "With this token, an agent can read shopping items and tasks, add items, and mark them done or pending. It cannot delete items or change settings.",
         agentApiInactive: "No token has been created yet.",
@@ -1562,9 +1570,9 @@ hdrOwnerSection: "\u{1F465} \u0645\u062F\u06CC\u0631\u06CC\u062A \u0686\u062A \u
         agentApiRotateConfirm: "The old token will stop working immediately. Create a new token?",
         agentApiRevokeConfirm: "Disconnect the agent and revoke the token?",
 hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
-        chatBtnsTitle: "Inline Buttons in Telegram Chat",
-        permTitle: "Connected Partners:",
-        rotateInviteBtn: "\u{1F504} Generate New Invite Link (Revoke Old Links)",
+        chatBtnsTitle: "Glass buttons in chat",
+        permTitle: "People on this list",
+        rotateInviteBtn: "New invite link",
         rotateInviteDone: "\u2705 New invite link generated and pinned boards updated!",
         unblockBtn: "\u{1F513} Unblock",
         dangerZone: "\u26A0\uFE0F Danger Zone & Reset",
@@ -1734,7 +1742,8 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
     let currency = 'IRT';
     let useCatalog = false;
     let showUnitBadge = false;
-    let autoArchiveOld = false;
+    let autoArchiveDays = 0;
+    let autoArchiveLastDays = 30;
     let agentApiStatus = null;
     let agentApiNewToken = '';
     let catSort = 'count';
@@ -2219,9 +2228,19 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       apiCall('set_show_unit_badge', { show_unit_badge: showUnitBadge });
     }
 
-    function setAutoArchiveOld(enabled) {
-      autoArchiveOld = Boolean(enabled);
-      apiCall('set_auto_archive_old', { auto_archive_old: autoArchiveOld });
+    function setAutoArchiveDays(days) {
+      autoArchiveDays = days;
+      renderAutoArchiveDays();
+      apiCall('set_auto_archive_days', { auto_archive_days: days });
+    }
+    function renderAutoArchiveDays() {
+      if (autoArchiveDays > 0) autoArchiveLastDays = autoArchiveDays;
+      const chk = document.getElementById('chkAutoArchive');
+      if (chk) chk.checked = autoArchiveDays > 0;
+      const row = document.getElementById('autoArchiveDaysRow');
+      if (row) row.style.display = autoArchiveDays > 0 ? '' : 'none';
+      const input = document.getElementById('autoArchiveDaysInput');
+      if (input && document.activeElement !== input) input.value = autoArchiveDays > 0 ? autoArchiveDays : autoArchiveLastDays;
     }
 
 
@@ -2349,16 +2368,12 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       document.getElementById('btnSaveEdit').innerText = s.save;
 
       document.getElementById('lblSettingsTitle').innerText = "\u2699\uFE0F " + s.settings;
-      document.getElementById('hdrAppearance').innerText = s.hdrAppearance;
       document.getElementById('lblLangSetting').innerText = s.langSetting;
       document.getElementById('lblThemeMode').innerText = s.appearance;
       document.getElementById('thmSystem').innerText = s.thmSys;
       document.getElementById('thmLight').innerText = s.thmLight;
       document.getElementById('thmDark').innerText = s.thmDark;
       document.getElementById('lblAccent').innerText = s.accent;
-
-      document.getElementById('hdrListAndPrice').innerText = s.hdrListAndPrice;
-      document.getElementById('hdrQtySection').innerText = s.hdrQtySection;
       document.getElementById('lblUseCatalogTitle').innerText = s.useCatTitle;
       document.getElementById('chkUseCatalog').checked = useCatalog === true;
 
@@ -2366,21 +2381,18 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       document.getElementById('chkShowUnits').checked = showUnitBadge === true;
 
       document.getElementById('hdrAutoArchive').innerText = s.hdrAutoArchive;
-      document.getElementById('lblAutoArchiveTitle').innerText = s.autoArchiveTitle;
-      document.getElementById('lblAutoArchiveDesc').innerText = s.autoArchiveDesc;
-      document.getElementById('chkAutoArchiveOld').checked = autoArchiveOld === true;
+      ['secAppearance','secList','secPeople','secAgent','secDanger'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = s[id]; });
+      document.getElementById('lblAutoArchiveDay').innerText = s.autoArchiveDay;
+      renderAutoArchiveDays();
       renderAgentApiCard();
 
       document.getElementById('lblCurrencyTitle').innerText = s.currTitle;
-
-      document.getElementById('hdrOwnerSection').innerText = s.hdrOwnerSection;
 
       document.getElementById('lblChatBtnsTitle').innerText = s.chatBtnsTitle;
       document.getElementById('chkChatBtns').checked = showChatButtons === true;
 
       document.getElementById('lblPermTitle').innerText = s.permTitle;
       document.getElementById('btnRotateInvite').innerText = s.rotateInviteBtn;
-      document.getElementById('lblDangerZone').innerText = s.dangerZone;
       document.getElementById('lblDateRangeBtn').innerText = s.dateRangeBtn;
       document.getElementById('qBtnMonth').innerText = s.thisMonthBtn;
       document.getElementById('qBtnAll').innerText = s.allDatesBtn;
@@ -2534,7 +2546,7 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       if (data.currency) currency = data.currency;
       if (typeof data.use_catalog === 'boolean') useCatalog = data.use_catalog;
       if (typeof data.show_unit_badge === 'boolean') showUnitBadge = data.show_unit_badge;
-      if (typeof data.auto_archive_old === 'boolean') autoArchiveOld = data.auto_archive_old;
+      if (typeof data.auto_archive_days === 'number') autoArchiveDays = data.auto_archive_days;
       if (data.agent_api && typeof data.agent_api === 'object') {
         agentApiStatus = data.agent_api;
         if (!agentApiStatus.enabled) agentApiNewToken = '';
@@ -2885,8 +2897,6 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       if (!card) return;
       const s = STRINGS[lang] || STRINGS.fa;
       const enabled = Boolean(agentApiStatus && agentApiStatus.enabled);
-      document.getElementById('hdrAgentApi').innerText = s.hdrAgentApi;
-      document.getElementById('lblAgentApiDesc').innerText = s.agentApiDesc;
       document.getElementById('lblAgentApiEndpoint').innerText = s.agentApiEndpoint;
       document.getElementById('lblAgentApiToken').innerText = s.agentApiToken;
       document.getElementById('btnCopyAgentEndpoint').innerText = s.agentApiCopyEndpoint;
@@ -2977,8 +2987,6 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
       document.getElementById('btnOpenArchive').style.display = canEdit ? 'inline-flex' : 'none';
 
       document.getElementById('settingsListCard').style.display = canEdit ? 'flex' : 'none';
-      document.getElementById('settingsQtyCard').style.display = canEdit ? 'flex' : 'none';
-      document.getElementById('settingsAutoArchiveCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsAgentApiCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('ownerSettingsCard').style.display = isOwner ? 'flex' : 'none';
       document.getElementById('wipeDataSection').style.display = isOwner ? 'flex' : 'none';
@@ -3719,8 +3727,6 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
     function openSettings() {
       const canEdit = isOwner || viewerCanEdit;
       document.getElementById('settingsListCard').style.display = canEdit ? 'flex' : 'none';
-      document.getElementById('settingsQtyCard').style.display = canEdit ? 'flex' : 'none';
-      document.getElementById('settingsAutoArchiveCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('settingsAgentApiCard').style.display = canEdit ? 'flex' : 'none';
       document.getElementById('ownerSettingsCard').style.display = isOwner ? 'flex' : 'none';
       document.getElementById('wipeDataSection').style.display = isOwner ? 'flex' : 'none';
@@ -4090,8 +4096,25 @@ hdrOwnerSection: "\u{1F465} Telegram Chat & Partners",
     document.getElementById('archiveDateTo').addEventListener('change', (e) => { archiveFilter.to = e.target.value; renderArchiveModalList(); });
     document.getElementById('chkUseCatalog').addEventListener('change', (e) => setUseCatalog(e.target.checked));
     document.getElementById('chkShowUnits').addEventListener('change', (e) => setShowUnitBadge(e.target.checked));
-    document.getElementById('chkAutoArchiveOld').addEventListener('change', (e) => setAutoArchiveOld(e.target.checked));
+    document.getElementById('autoArchiveDaysInput').addEventListener('change', (e) => {
+      let days = Math.round(Number(e.target.value));
+      if (!Number.isFinite(days)) days = autoArchiveDays;
+      days = Math.min(365, Math.max(1, days));
+      e.target.value = days;
+      if (days !== autoArchiveDays) setAutoArchiveDays(days);
+    });
+    document.getElementById('chkAutoArchive').addEventListener('change', (e) => {
+      setAutoArchiveDays(e.target.checked ? (autoArchiveLastDays || 30) : 0);
+    });
     document.getElementById('chkChatBtns').addEventListener('change', (e) => setChatButtons(e.target.checked));
+    document.querySelectorAll('.settings-section-label').forEach(label => {
+      label.addEventListener('click', () => {
+        const card = label.nextElementSibling;
+        if (!card) return;
+        const open = card.classList.toggle('collapsed') === false;
+        label.classList.toggle('open', open);
+      });
+    });
 
     document.getElementById('directCatInput').addEventListener('keypress', (e) => { if (e.key === 'Enter') createDirectCategory(); });
     ['newItem', 'newCount', 'newPrice', 'newQty'].forEach(id => {
